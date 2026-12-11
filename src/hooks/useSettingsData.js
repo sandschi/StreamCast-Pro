@@ -20,16 +20,9 @@ export const SOUNDS = {
     note: 'https://assets.mixkit.co/active_storage/sfx/2858/2858-preview.mp3',
 };
 
-// Appearance (dashboard chrome) fields live on the same settings row but,
-// unlike the overlay fields below, write immediately — they're a live dashboard
-// preference, not something staged behind the overlay's Save button.
-const APPEARANCE_DEFAULTS = {
-    dashboardTreatment: 'carbon',
-    dashboardNav: 'tabs',
-    dashboardDensity: 'compact',
-    dashboardMenubar: true,
-    dashboardStatusbar: true,
-};
+// The old dashboard looks/navigation/density/menubar/statusbar keys are gone (one WidgetPunk look).
+// Rows may still carry them in the `appearance` jsonb; nothing reads them any more.
+const APPEARANCE_DEFAULTS = {};
 
 // Extracted verbatim from the original inline logic in components/dashboard/Settings.js,
 // plus the new appearance fields the dashboard-app-shell redesign needs persisted.

@@ -65,7 +65,7 @@ function DashboardContent() {
     const [privateConfig, setPrivateConfig] = useState({ apiToken: null });
     const [showChangelog, setShowChangelog] = useState(false);
     const [suggestionsMuted, setSuggestionsMuted] = useState(false);
-    const [settingsSection, setSettingsSection] = useState('dashboard');
+    const [settingsSection, setSettingsSection] = useState('overlay');
 
     // Last-fetched raw settings row, kept alongside the flattened
     // `userSettings` state purely so updateAppearance below can merge a
@@ -74,27 +74,11 @@ function DashboardContent() {
     // has to be sent on every update.
     const settingsRowRef = useRef(null);
 
-    // A viewer's own legibility preference (like their browser zoom level),
-    // not a broadcaster-wide style choice, so it lives in localStorage rather
-    // than settings/config alongside treatment/nav/density.
-    const [uiScale, setUiScaleState] = useState(100);
+    // The old UI-scale zoom is gone; clear any zoom a previous version left on <html> so it can't stick around.
     useEffect(() => {
-        try {
-            const saved = window.localStorage.getItem('sc-ui-scale');
-            if (saved) {
-                const n = parseInt(saved, 10);
-                if (!Number.isNaN(n)) setUiScaleState(n);
-            }
-        } catch (e) { /* storage unavailable — keep default */ }
+        document.documentElement.style.zoom = '';
+        try { window.localStorage.removeItem('sc-ui-scale'); } catch (e) { /* storage unavailable */ }
     }, []);
-    const setUiScale = (n) => {
-        setUiScaleState(n);
-        try { window.localStorage.setItem('sc-ui-scale', String(n)); } catch (e) { /* ignore */ }
-    };
-    useEffect(() => {
-        document.documentElement.style.zoom = uiScale !== 100 ? `${uiScale}%` : '';
-        return () => { document.documentElement.style.zoom = ''; };
-    }, [uiScale]);
 
     const targetUid = hostParam || user?.id;
     const isModeratorMode = hostParam && hostParam !== user?.id;
@@ -392,8 +376,6 @@ function DashboardContent() {
             case 'Clear Log': return chat.clearMessages();
             case 'Approve All Suggestions': return chat.suggestions.forEach(s => chat.approveSuggestion(s));
             case 'Mute Suggestions': return setSuggestionsMuted(m => !m);
-            case 'Compact Density': return updateAppearance('dashboardDensity', 'compact');
-            case 'Comfortable Density': return updateAppearance('dashboardDensity', 'comfortable');
             case 'Full Screen': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
             case 'Changelog': return setShowChangelog(true);
             case 'Remote API Reference': return setActiveTab('api');
@@ -429,11 +411,11 @@ function DashboardContent() {
     let gate = null;
     if (!hasVerifiedAccess && !isVerifying) {
         if (userRole === 'broadcaster' && !isModeratorMode && broadcasterStatus === 'waiting') {
-            gate = { tone: 'waiting', title: 'Access Pending', status: 'Waiting for approval', body: <>Your application as a broadcaster is currently under review by <strong style={{ color: t.text }}>Sandschi</strong>. You will have access once approved.</> };
+            gate = { tone: 'waiting', title: 'Access pending', status: 'Waiting for approval', body: 'Your application is under review. You get access as soon as it is approved.' };
         } else if (userRole === 'broadcaster' && !isModeratorMode && broadcasterStatus === 'denied') {
-            gate = { tone: 'denied', title: 'Access Denied', status: 'Access restricted', body: 'Your broadcaster access has been restricted. You can still use the dashboard as a viewer if invited by others.' };
+            gate = { tone: 'denied', title: 'Access denied', status: 'Denied', body: 'Your account has no access to the dashboard.' };
         } else if (userRole === 'denied') {
-            gate = { tone: 'denied', title: 'Access Denied', status: 'Access restricted', body: 'Your access to this dashboard has been restricted by the broadcaster.' };
+            gate = { tone: 'denied', title: 'Access denied', status: 'Denied', body: 'Your access to this dashboard has been restricted by the broadcaster.' };
         }
     }
 
@@ -447,7 +429,7 @@ function DashboardContent() {
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
                 <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     {showChrome && current === 'settings' && (
-                        <div style={{ flex: 'none', display: 'flex', alignItems: 'center', padding: `0 ${d.pad}px`, height: compact ? 34 : 40, borderBottom: `1px solid ${t.hair}` }}>
+                        <div style={{ flex: 'none', padding: `${d.gutter}px ${d.gutter}px 0` }}>
                             <SectionTabs t={t} active={settingsSection} onChange={setSettingsSection} />
                         </div>
                     )}
@@ -465,7 +447,6 @@ function DashboardContent() {
                                         t={t} d={d} targetUid={targetUid} userRole={userRole} user={user}
                                         userSettings={userSettings} privateConfig={privateConfig} setPrivateConfig={setPrivateConfig}
                                         isMasterAdmin={isMasterAdmin} isModeratorMode={isModeratorMode}
-                                        uiScale={uiScale} setUiScale={setUiScale}
                                         activeSection={settingsSection} karaFun={karaFun} chat={chat}
                                     />
                                 )}

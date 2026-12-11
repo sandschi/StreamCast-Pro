@@ -23,9 +23,6 @@ export const WP = {
     modern: 1,
 };
 
-// Compatibility only: SettingsPane still lists the old looks until it is converted (next block); every id maps to the one look.
-export const TREATMENTS = { carbon: WP, graphite: WP, slate: WP, phosphor: WP };
-
 export const MONO = 'var(--font-mono)';
 
 // Kept for the panes that still spread these helpers; with one look they reduce to plain radius / sans labels.
