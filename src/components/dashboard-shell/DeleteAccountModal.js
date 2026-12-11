@@ -9,7 +9,9 @@ import { supabase } from '@/lib/supabase';
 // A one-off overlay dialog rather than the shared ui/Modal.js - that one is
 // styled for the older CSS-variable-based UI (see ChangelogModal.js); this
 // needs to match the t/d-themed dashboard-shell it lives in instead.
-export default function DeleteAccountModal({ t, open, onClose }) {
+// `preview` (master admin, Beta only): shows the dialog for review. Nothing can be deleted: the confirm button is
+// disabled and handleDelete refuses to run.
+export default function DeleteAccountModal({ t, open, onClose, preview = false }) {
     const { user, userData, logout } = useAuth();
     const router = useRouter();
     const [confirmText, setConfirmText] = useState('');
@@ -22,7 +24,7 @@ export default function DeleteAccountModal({ t, open, onClose }) {
     const matches = expected.length > 0 && confirmText.trim().toLowerCase() === expected.toLowerCase();
 
     const handleDelete = async () => {
-        if (!matches || deleting || !user) return;
+        if (preview || !matches || deleting || !user) return;
         setDeleting(true);
         setError(null);
         try {
@@ -98,11 +100,12 @@ export default function DeleteAccountModal({ t, open, onClose }) {
                         />
                     </label>
 
+                    {preview && <p role="status" className="wp-msg wp-msg-note" style={{ margin: 0 }}><strong>Preview</strong>: this only shows the dialog. Delete forever is disabled and nothing is deleted.</p>}
                     {error && <p role="alert" className="wp-msg wp-msg-error" style={{ margin: 0 }}>{error}</p>}
 
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 16 }}>
                         <button type="button" className="wp-btn wp-btn-ghost wp-btn-sm" onClick={onClose} disabled={deleting}>Cancel</button>
-                        <button type="button" className="wp-btn wp-btn-danger wp-btn-sm" onClick={handleDelete} disabled={!matches || deleting}>
+                        <button type="button" className="wp-btn wp-btn-danger wp-btn-sm" onClick={handleDelete} disabled={preview || !matches || deleting}>
                             {deleting ? 'Deleting…' : 'Delete forever'}
                         </button>
                     </div>

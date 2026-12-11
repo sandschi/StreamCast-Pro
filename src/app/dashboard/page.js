@@ -23,6 +23,8 @@ import SettingsPane from '@/components/dashboard-shell/SettingsPane';
 import ApiPane from '@/components/dashboard-shell/ApiPane';
 import BroadcastersPane from '@/components/dashboard-shell/BroadcastersPane';
 import ChangelogModal from '@/components/dashboard/ChangelogModal';
+import DeleteAccountModal from '@/components/dashboard-shell/DeleteAccountModal';
+import { usePreviewAllowed, PREVIEW_ROLES } from '@/lib/previewAs';
 import { useChatData } from '@/hooks/useChatData';
 import { useKaraFunData } from '@/hooks/useKaraFunData';
 
@@ -262,25 +264,46 @@ function DashboardContent() {
     // live connection state instead of just "is it configured".
     const karaFun = useKaraFunData({ targetUid: chatEnabled ? targetUid : null, userSettings });
 
+    // "Preview as" (master admin, Beta only, see lib/previewAs.js): redraws the UI as another role. effRole /
+    // effAdmin drive only what is shown; the real role, rights and data hooks are untouched.
+    const previewAllowed = usePreviewAllowed();
+    const [previewAs, setPreviewAs] = useState(null);
+    const [previewDelete, setPreviewDelete] = useState(false);
+    const previewOn = !!(previewAllowed && isMasterAdmin && previewAs);
+    const effRole = previewOn ? PREVIEW_ROLES[previewAs].role : userRole;
+    const effAdmin = isMasterAdmin && !previewOn;
+    const onPreview = (id) => {
+        if (id === 'delete') { setPreviewDelete(true); return; }
+        setPreviewAs(id === 'exit' ? null : id);
+        if (id !== 'exit') setActiveTab('chat');
+    };
+
     const allowed = useMemo(() => {
         // userRole is set to 'broadcaster' optimistically the moment someone reaches
         // their own dashboard, before broadcasterStatus (waiting/approved/denied) is
         // known — without this check, a pending or denied broadcaster would see the
         // full tab strip even though the body correctly shows the gate screen.
         if (!hasVerifiedAccess) return [];
-        const base = ROLE_TABS[userRole] || [];
+        const base = ROLE_TABS[effRole] || [];
         const extra = [];
         // 'karafun' ("KaraFun Mod") also now hosts karaoke request oversight,
         // the staging queue, rotation order, and playback controls (gated
         // separately on karaokeEnabled inside the pane) - open to mod here
         // too, not just broadcaster, since those are real mod actions.
-        if ((userRole === 'broadcaster' || userRole === 'mod' || isMasterAdmin) && userSettings?.karafunEnabled) extra.push('karafun');
+        if ((effRole === 'broadcaster' || effRole === 'mod' || effAdmin) && userSettings?.karafunEnabled) extra.push('karafun');
         // Open to every role (unlike 'karafun', which is broadcaster/mod-only
         // settings) - viewers and singers are exactly who this tab is for.
         if (userSettings?.karaokeEnabled) extra.push('karaoke');
-        if (isMasterAdmin) extra.push('broadcasters');
+        if (effAdmin) extra.push('broadcasters');
         return NAV.map(n => n.id).filter(id => base.includes(id) || extra.includes(id));
-    }, [hasVerifiedAccess, userRole, isMasterAdmin, userSettings?.karafunEnabled, userSettings?.karaokeEnabled]);
+    }, [hasVerifiedAccess, effRole, effAdmin, userSettings?.karafunEnabled, userSettings?.karaokeEnabled]);
+
+    // While previewing a lesser role, anything that would write to the overlay is switched off, so a preview click
+    // can never show a message on stream.
+    const noop = () => { };
+    const chatUi = previewOn && effRole !== 'broadcaster'
+        ? { ...chat, sendToScreen: noop, queueMessage: noop, hideOverlay: noop, approveSuggestion: noop, removeFromQueue: noop }
+        : chat;
 
     // Cmd/Ctrl+1-9 tab switching
     useEffect(() => {
@@ -421,13 +444,23 @@ function DashboardContent() {
     return (
         <div className="wp-app" style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <AppHeader channel={chat.channelName || navUser.username} conn={conn} user={navUser}
-                role={showChrome ? (isMasterAdmin ? 'Master admin' : (userRole || '')) : ''} isMasterAdmin={isMasterAdmin}
-                tab={current} allowed={allowed} onTab={setActiveTab} restricted={!hasVerifiedAccess} guestMod={!!isModeratorMode && userRole === 'mod'}
+                role={showChrome ? (previewOn ? `Preview: ${PREVIEW_ROLES[previewAs].label}` : isMasterAdmin ? 'Master admin' : (userRole || '')) : ''} isMasterAdmin={isMasterAdmin}
+                tab={current} allowed={allowed} onTab={setActiveTab} restricted={!hasVerifiedAccess}
+                guestMod={(!!isModeratorMode && userRole === 'mod') || (previewOn && effRole === 'mod')} effRole={effRole}
+                previewEnabled={previewAllowed && isMasterAdmin} previewActive={previewOn} onPreview={onPreview}
                 onAir={chat.activeMessage} karafunEnabled={userSettings?.karafunEnabled} partyId={karaFun.partyId} karaFunConnected={karaFun.connected}
                 onAction={(item) => handleMenuSelect('', item === 'About WidgetPunk' ? 'About StreamCast Pro' : item)} suggestionsMuted={suggestionsMuted} />
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
                 <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <AlertBar t={t} d={d} alert="none" />
+                    {previewOn && (
+                        <div className="wp-msg wp-msg-note" role="status" style={{ margin: `${d.gutter}px ${d.gutter}px 0`, display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <span style={{ flex: 1 }}>
+                                <strong>Preview</strong>: you are looking at the dashboard as a {PREVIEW_ROLES[previewAs].label.toLowerCase()}. Your real role is unchanged{effRole === 'singer' ? ', and the requests shown are examples.' : '.'} Sending to the overlay is switched off while you preview.
+                            </span>
+                            <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={() => setPreviewAs(null)}>Exit preview</button>
+                        </div>
+                    )}
                     <div style={{ flex: 1, minHeight: 0, display: 'flex', padding: d.gutter }}>
                         {isVerifying ? (
                             <VerifyingBlock t={t} />
@@ -435,13 +468,14 @@ function DashboardContent() {
                             <ReviewWindow t={t} d={d} {...gate} />
                         ) : (
                             <>
-                                <ChatPane t={t} d={d} userRole={userRole} chat={chat} hidden={current !== 'chat'} muted={suggestionsMuted} />
+                                <ChatPane t={t} d={d} userRole={effRole} chat={chatUi} hidden={current !== 'chat'} muted={suggestionsMuted} />
                                 {current !== 'chat' && Body && (
                                     <Body
-                                        t={t} d={d} targetUid={targetUid} userRole={userRole} user={user}
+                                        t={t} d={d} targetUid={targetUid} userRole={effRole} user={user}
                                         userSettings={userSettings} privateConfig={privateConfig} setPrivateConfig={setPrivateConfig}
-                                        isMasterAdmin={isMasterAdmin} isModeratorMode={isModeratorMode}
-                                        activeSection={settingsSection} onSection={setSettingsSection} karaFun={karaFun} chat={chat}
+                                        isMasterAdmin={effAdmin} isModeratorMode={isModeratorMode || (previewOn && effRole === 'mod')}
+                                        activeSection={settingsSection} onSection={setSettingsSection} karaFun={karaFun} chat={chatUi}
+                                        preview={previewOn}
                                     />
                                 )}
                             </>
@@ -450,6 +484,7 @@ function DashboardContent() {
                 </div>
             </div>
             <ChangelogModal open={showChangelog} onClose={() => setShowChangelog(false)} />
+            {previewAllowed && isMasterAdmin && <DeleteAccountModal t={t} open={previewDelete} preview onClose={() => setPreviewDelete(false)} />}
         </div>
     );
 }

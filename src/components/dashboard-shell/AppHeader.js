@@ -21,7 +21,9 @@ const ACCOUNT_GROUPS = [
     ['Full Screen', 'Changelog', 'Terms', 'Privacy', 'About WidgetPunk', 'Cookie preferences'],
     ['Sign Out'],
 ];
-const RESTRICTED_GROUPS = [['Changelog', 'Terms', 'Privacy', 'About WidgetPunk', 'Cookie preferences'], ['Sign Out']];
+// Master admin on Beta only: the page decides whether these are offered (see lib/previewAs.js).
+const PREVIEW_ITEMS = [['viewer', 'Preview as Viewer'], ['mod', 'Preview as Guest mod'], ['singer', 'Preview as Singer'], ['delete', 'Preview Delete dialog']];
+const RESTRICTED_GROUPS =[['Changelog', 'Terms', 'Privacy', 'About WidgetPunk', 'Cookie preferences'], ['Sign Out']];
 
 function Pill({ tone, children }) {
     return <span className={`wp-pill ${tone}`}>{children}</span>;
@@ -57,6 +59,7 @@ function useClickAway(ref, onAway, active) {
 export default function AppHeader({
     channel, conn, role, isMasterAdmin, tab, allowed, onTab, user, restricted = false,
     onAir, karafunEnabled, partyId, karaFunConnected, onAction, suggestionsMuted = false, guestMod = false,
+    effRole, previewEnabled = false, previewActive = false, onPreview,
 }) {
     const serviceStatus = useServiceStatus();
     const [narrow, setNarrow] = useState(false);
@@ -103,7 +106,7 @@ export default function AppHeader({
                         <Pill tone={tw}>{twLabel}</Pill>
                         {guestMod ? (
                             <Pill tone="m">{channel ? `Mod at #${channel}` : 'Guest mod'}</Pill>
-                        ) : role !== 'viewer' && (
+                        ) : (effRole || role) !== 'viewer' && (
                             <>
                                 <Pill tone={kf.tone}>{kf.label}</Pill>
                                 <Pill tone={onAir ? 'm' : ''}>{onAir ? 'Overlay visible' : 'Overlay hidden'}</Pill>
@@ -118,6 +121,19 @@ export default function AppHeader({
                     </button>
                     {accountOpen && (
                         <div role="menu" className="wp-more-menu" style={{ minWidth: 250 }}>
+                            {previewEnabled && !restricted && (
+                                <div style={{ display: 'flex', flexDirection: 'column', paddingBottom: 6, marginBottom: 6, borderBottom: '1px solid var(--border)' }}>
+                                    <span style={{ padding: '4px 16px', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--muted)' }}>Preview (Beta only)</span>
+                                    {PREVIEW_ITEMS.map(([id, label]) => (
+                                        <button key={id} type="button" role="menuitem" className="wp-nav-link" style={{ minHeight: 36, fontSize: 14, justifyContent: 'flex-start' }}
+                                            onClick={() => { setAccountOpen(false); onPreview(id); }}>{label}</button>
+                                    ))}
+                                    {previewActive && (
+                                        <button type="button" role="menuitem" className="wp-nav-link" style={{ minHeight: 36, fontSize: 14, justifyContent: 'flex-start', color: 'var(--spark)' }}
+                                            onClick={() => { setAccountOpen(false); onPreview('exit'); }}>Exit preview</button>
+                                    )}
+                                </div>
+                            )}
                             {groups.map((group, gi) => (
                                 <div key={gi} style={{ display: 'flex', flexDirection: 'column', borderTop: gi ? '1px solid var(--border)' : 'none', marginTop: gi ? 6 : 0, paddingTop: gi ? 6 : 0 }}>
                                     {group.map((item) => (

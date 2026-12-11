@@ -6,6 +6,7 @@ import { Mic, Search, UserPlus, Check, X, Play, Pause, SkipForward, Users, Music
 import { searchKaraFunSongs } from '@/hooks/useKaraFunData';
 import { useKaraokeData } from '@/hooks/useKaraokeData';
 import { useAuth } from '@/context/AuthContext';
+import { previewKaraokeRequests } from '@/lib/previewAs';
 import Pane from './Pane';
 import Field from './Field';
 import ToolBtn from './ToolBtn';
@@ -69,18 +70,35 @@ function SongRow({ t, song, canSelfAdd, canRequest, isMod, onlineSingers, rotati
 // oversight (request management, staging queue, rotation order, playback
 // controls for mods) lives entirely in KaraokeModPane instead, kept off this
 // tab rather than mixed into the same sidebar - see #27.
-export default function KaraokePane({ t, d, targetUid, userRole, user, userSettings, karaFun }) {
+// `preview` (master admin, Beta only, lib/previewAs.js): example requests are shown and every action is switched off,
+// so looking at the singer view can't touch the real queue, requests or KaraFun party.
+export default function KaraokePane({ t, d, targetUid, userRole, user, userSettings, karaFun: realKaraFun, preview = false }) {
+    const noop = () => { };
+    const karaFun = preview
+        ? { ...realKaraFun, addToQueue: noop, removeFromQueue: noop, moveInQueue: noop, adjustPitch: noop, adjustTempo: noop, setVolume: noop, setBackingVocalsVolume: noop, setLeadVocalVolume: noop, playSong: noop, skipSong: noop }
+        : realKaraFun;
     const {
         queueData, partyId, addToQueue, removeFromQueue, moveInQueue,
         adjustPitch, adjustTempo, setVolume, setBackingVocalsVolume, setLeadVocalVolume, playSong, skipSong,
     } = karaFun;
 
+    const realData = useKaraokeData({ targetUid, user, userRole });
+    const data = preview
+        ? {
+            ...realData,
+            requests: previewKaraokeRequests(user?.id),
+            permissions: { ...realData.permissions, [user?.id]: { ...realData.permissions[user?.id], participating: true } },
+            nameFor: (id) => ({ 'preview-d': 'kaffeekanne', 'preview-e': 'Lumi' }[id] || realData.nameFor(id)),
+            submitRequest: noop, acceptRequest: noop, declineAsTarget: noop, selfAdd: noop, inviteDuet: noop, respondToDuetInvite: noop,
+            singSoloAfterDecline: noop, dropDeclinedDuet: noop, toggleParticipating: noop, toggleSittingOut: noop,
+        }
+        : realData;
     const {
         requests, onlineSingers, rotationOrder, rotationMembers, permissions, nameFor,
         submitRequest, acceptRequest, declineAsTarget,
         selfAdd, inviteDuet, respondToDuetInvite, singSoloAfterDecline, dropDeclinedDuet,
         toggleParticipating, toggleSittingOut,
-    } = useKaraokeData({ targetUid, user, userRole });
+    } = data;
 
     const isMod = userRole === 'broadcaster' || userRole === 'mod';
     const isSinger = userRole === 'singer';
