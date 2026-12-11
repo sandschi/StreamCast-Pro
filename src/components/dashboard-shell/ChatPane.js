@@ -80,9 +80,14 @@ export default function ChatPane({ t, d, userRole, chat, hidden = false, muted =
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: hidden ? 'none' : 'flex', gap: d.gutter }}>
             <section className="wp-pane" style={{ flex: 1 }}>
                 <PaneHeader icon={<MessageSquare size={18} strokeWidth={1.8} color="#b0b0aa" />} title={`Twitch Chat · #${channelName || '…'}`}>
-                    <span style={{ fontSize: 12, color: t.faint }}>{displayMessages.length} msg</span>
-                    <button type="button" className="wp-mini" onClick={reconnect}><span>Reconnect</span></button>
+                    <span style={{ fontSize: 12, color: t.faint }}>{userRole === 'viewer' ? 'Suggestion mode' : `${displayMessages.length} msg`}</span>
+                    {userRole !== 'viewer' && <button type="button" className="wp-mini" onClick={reconnect}><span>Reconnect</span></button>}
                 </PaneHeader>
+                {userRole === 'viewer' && (
+                    <div role="status" style={{ flex: 'none', padding: '10px 16px', borderBottom: `1px solid ${t.hair}`, background: 'rgba(255,46,147,.07)', fontSize: 14, color: t.spark }}>
+                        You are here as a viewer. &quot;Suggest&quot; sends the message to the broadcaster, who can approve it.
+                    </div>
+                )}
                 {conn !== 'connected' && (
                     <div role={conn === 'disconnected' ? 'alert' : 'status'} style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderBottom: `1px solid ${conn === 'disconnected' ? t.danger : t.warning}`, background: conn === 'disconnected' ? 'rgba(255,107,107,.08)' : 'rgba(245,197,66,.08)', fontSize: 14 }}>
                         <span style={{ width: 8, height: 8, borderRadius: '50%', background: conn === 'disconnected' ? t.danger : t.warning, flex: 'none' }} />
@@ -158,6 +163,7 @@ export default function ChatPane({ t, d, userRole, chat, hidden = false, muted =
                             ))}
                         </div>
                     </section>
+                    {userRole === 'broadcaster' && (
                     <section className="wp-pane" style={{ flex: 'none' }}>
                         <PaneHeader title="Quick actions" />
                         <div className="wp-pane-b" style={{ gap: 10 }}>
@@ -172,6 +178,7 @@ export default function ChatPane({ t, d, userRole, chat, hidden = false, muted =
                             </div>
                         </div>
                     </section>
+                    )}
                 </ResizableWidth>
             )}
         </div>

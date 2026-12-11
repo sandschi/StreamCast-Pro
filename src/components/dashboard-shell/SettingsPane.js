@@ -7,6 +7,7 @@ import { Settings as SettingsIcon, Save, Send, XCircle, Sparkles, Move, Trash2 }
 import Pane from './Pane';
 import Field from './Field';
 import ToolBtn from './ToolBtn';
+import SectionTabs from './SectionTabs';
 import ResizableBox from './ResizableBox';
 import ResizableWidth from './ResizableWidth';
 import DeleteAccountModal from './DeleteAccountModal';
@@ -72,7 +73,7 @@ function ScaledBubblePreview({ message, settings, boxWidth, boxHeight }) {
     );
 }
 
-export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMasterAdmin, activeSection = 'overlay' }) {
+export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMasterAdmin, activeSection = 'overlay', onSection }) {
     const { user, userData } = useAuth();
     const {
         effectiveUid, settings, updateSetting, updateAppearanceSetting,
@@ -108,11 +109,12 @@ export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMaste
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: d.gutter }}>
             <Pane t={t} d={d} icon={<SettingsIcon size={13} />} title="Overlay Customization"
                 actions={<>
-                    {canHide && <ToolBtn t={t} icon={<XCircle size={12} />} onClick={hideOverlay}>Hide</ToolBtn>}
-                    <ToolBtn t={t} icon={<Send size={12} />} onClick={() => sendTestOverlay(false)}>Test</ToolBtn>
-                    <ToolBtn t={t} icon={<Send size={12} />} onClick={() => sendTestOverlay(true)}>Send ∞</ToolBtn>
-                    <ToolBtn t={t} icon={<Save size={12} />} primary onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</ToolBtn>
+                    {activeSection === 'overlay' && canHide && <ToolBtn t={t} icon={<XCircle size={12} />} onClick={hideOverlay}>Hide</ToolBtn>}
+                    {activeSection === 'overlay' && <ToolBtn t={t} icon={<Send size={12} />} onClick={() => sendTestOverlay(false)}>Test</ToolBtn>}
+                    {activeSection === 'overlay' && <ToolBtn t={t} icon={<Send size={12} />} onClick={() => sendTestOverlay(true)}>Send ∞</ToolBtn>}
+                    {activeSection !== 'account' && <ToolBtn t={t} icon={<Save size={12} />} primary onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</ToolBtn>}
                 </>}>
+                <SectionTabs active={activeSection} onChange={onSection || (() => { })} />
 
                 {activeSection === 'account' && <>
                 {/* Hidden in Host Mode (this deletes the signed-in person's own

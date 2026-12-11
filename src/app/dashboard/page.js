@@ -20,7 +20,6 @@ import UsersPane from '@/components/dashboard-shell/UsersPane';
 import KaraFunPane from '@/components/dashboard-shell/KaraFunPane';
 import KaraokePane from '@/components/dashboard-shell/KaraokePane';
 import SettingsPane from '@/components/dashboard-shell/SettingsPane';
-import SectionTabs from '@/components/dashboard-shell/SectionTabs';
 import ApiPane from '@/components/dashboard-shell/ApiPane';
 import BroadcastersPane from '@/components/dashboard-shell/BroadcastersPane';
 import ChangelogModal from '@/components/dashboard/ChangelogModal';
@@ -423,16 +422,11 @@ function DashboardContent() {
         <div className="wp-app" style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <AppHeader channel={chat.channelName || navUser.username} conn={conn} user={navUser}
                 role={showChrome ? (isMasterAdmin ? 'Master admin' : (userRole || '')) : ''} isMasterAdmin={isMasterAdmin}
-                tab={current} allowed={allowed} onTab={setActiveTab} restricted={!hasVerifiedAccess}
+                tab={current} allowed={allowed} onTab={setActiveTab} restricted={!hasVerifiedAccess} guestMod={!!isModeratorMode && userRole === 'mod'}
                 onAir={chat.activeMessage} karafunEnabled={userSettings?.karafunEnabled} partyId={karaFun.partyId} karaFunConnected={karaFun.connected}
                 onAction={(item) => handleMenuSelect('', item === 'About WidgetPunk' ? 'About StreamCast Pro' : item)} suggestionsMuted={suggestionsMuted} />
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
                 <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                    {showChrome && current === 'settings' && (
-                        <div style={{ flex: 'none', padding: `${d.gutter}px ${d.gutter}px 0` }}>
-                            <SectionTabs t={t} active={settingsSection} onChange={setSettingsSection} />
-                        </div>
-                    )}
                     <AlertBar t={t} d={d} alert="none" />
                     <div style={{ flex: 1, minHeight: 0, display: 'flex', padding: d.gutter }}>
                         {isVerifying ? (
@@ -447,7 +441,7 @@ function DashboardContent() {
                                         t={t} d={d} targetUid={targetUid} userRole={userRole} user={user}
                                         userSettings={userSettings} privateConfig={privateConfig} setPrivateConfig={setPrivateConfig}
                                         isMasterAdmin={isMasterAdmin} isModeratorMode={isModeratorMode}
-                                        activeSection={settingsSection} karaFun={karaFun} chat={chat}
+                                        activeSection={settingsSection} onSection={setSettingsSection} karaFun={karaFun} chat={chat}
                                     />
                                 )}
                             </>

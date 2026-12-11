@@ -40,7 +40,7 @@ export default function UsersPane({ t, d, targetUid }) {
             {/* One wrapper so this is Pane's only flush child — Pane's own content gap would otherwise land between every row. */}
             <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <div style={HEAD}>
-                    <span style={{ width: 34 }} /><span style={{ flex: 1 }}>User</span><span style={{ width: 300 }}>Role</span><span style={{ width: 60 }}>Seen</span><span style={{ width: 28 }} />
+                    <span style={{ width: 34 }} /><span style={{ flex: 1 }}>User</span><span style={{ width: 200 }}>Role</span><span style={{ width: 60 }}>Seen</span><span style={{ width: 28 }} />
                 </div>
                 {userList.map(u => {
                     // displayName falls back to the raw user ID (useUsersData.js) when no presence/permission record ever
@@ -55,11 +55,11 @@ export default function UsersPane({ t, d, targetUid }) {
                                 <div style={{ fontSize: 15, fontWeight: 700, color: isRawId ? t.faint : t.text, fontStyle: isRawId ? 'italic' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{primary}</div>
                                 {secondary && <div style={{ fontFamily: MONO, fontSize: 12, color: t.faint, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{secondary}</div>}
                             </div>
-                            <div style={{ width: 300, flex: 'none', display: 'flex', gap: 6 }}>
-                                {ROLES.map(r => (
-                                    <button key={r} type="button" className="wp-mini" onClick={() => setRole(u.id, r)} aria-pressed={u.role === r}
-                                        style={u.role === r ? { borderColor: TONE[r], color: TONE[r] } : { color: t.dim }}><span>{r}</span></button>
-                                ))}
+                            <div style={{ width: 200, flex: 'none' }}>
+                                <select className="wp-input" aria-label={`Role of ${primary}`} value={u.role || 'viewer'} onChange={(e) => setRole(u.id, e.target.value)}
+                                    style={{ minHeight: 34, cursor: 'pointer', color: TONE[u.role] || t.text, textTransform: 'capitalize' }}>
+                                    {ROLES.map(r => <option key={r} value={r} style={{ background: '#151515', color: '#f4f4f2' }}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
+                                </select>
                             </div>
                             <span style={{ width: 60, flex: 'none', fontFamily: MONO, fontSize: 12, color: t.faint, fontVariantNumeric: 'tabular-nums' }}>
                                 {typeof u.lastSeen?.seconds === 'number' ? new Date(u.lastSeen.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}

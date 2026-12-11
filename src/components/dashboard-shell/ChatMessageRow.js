@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { Send } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import { MONO } from './treatments';
 import { formatTimestamp } from '@/lib/utils';
@@ -32,7 +33,12 @@ export default function ChatMessageRow({ t, msg, userRole, onShow, onShowPermane
                 {canModerate && (
                     <button type="button" className="wp-mini" onClick={onShowPermanent} title="Show permanently (∞)"><span>∞</span></button>
                 )}
-                <button type="button" className="wp-mini go" onClick={onShow}><span>{userRole === 'viewer' ? 'Suggest' : 'Show'}</span></button>
+                <button type="button" className="wp-mini go" onClick={onShow}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        {userRole === 'viewer' && <Send size={14} strokeWidth={1.8} aria-hidden="true" />}
+                        {userRole === 'viewer' ? 'Suggest' : 'Show'}
+                    </span>
+                </button>
             </div>
         </div>
     );

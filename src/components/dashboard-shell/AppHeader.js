@@ -56,7 +56,7 @@ function useClickAway(ref, onAway, active) {
 
 export default function AppHeader({
     channel, conn, role, isMasterAdmin, tab, allowed, onTab, user, restricted = false,
-    onAir, karafunEnabled, partyId, karaFunConnected, onAction, suggestionsMuted = false,
+    onAir, karafunEnabled, partyId, karaFunConnected, onAction, suggestionsMuted = false, guestMod = false,
 }) {
     const serviceStatus = useServiceStatus();
     const [narrow, setNarrow] = useState(false);
@@ -93,14 +93,22 @@ export default function AppHeader({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/brand/widgetpunk-logo-beside.svg" alt="WidgetPunk" style={{ height: 34, width: 'auto', display: 'block' }} />
                 <span style={{ color: '#6a6a6a' }}>|</span>
-                <span style={{ fontSize: 15, color: 'var(--muted)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{channel ? `#${channel}` : 'Not connected'}</span>
-                {roleLabel && <span className={`wp-badge ${isMasterAdmin ? 'g' : ''}`}>{roleLabel}</span>}
+                <span style={{ fontSize: 15, color: 'var(--muted)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {channel ? `#${channel}${guestMod ? ' (guest mod)' : ''}` : 'Not connected'}
+                </span>
+                {isMasterAdmin && roleLabel && <span className="wp-badge g">{roleLabel}</span>}
                 <span style={{ flex: 1 }} />
                 {!restricted && (
                     <>
                         <Pill tone={tw}>{twLabel}</Pill>
-                        <Pill tone={kf.tone}>{kf.label}</Pill>
-                        <Pill tone={onAir ? 'm' : ''}>{onAir ? 'Overlay visible' : 'Overlay hidden'}</Pill>
+                        {guestMod ? (
+                            <Pill tone="m">{channel ? `Mod at #${channel}` : 'Guest mod'}</Pill>
+                        ) : role !== 'viewer' && (
+                            <>
+                                <Pill tone={kf.tone}>{kf.label}</Pill>
+                                <Pill tone={onAir ? 'm' : ''}>{onAir ? 'Overlay visible' : 'Overlay hidden'}</Pill>
+                            </>
+                        )}
                     </>
                 )}
                 <div ref={accountRef} style={{ position: 'relative' }}>
