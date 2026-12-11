@@ -41,12 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# firebase
-functions/node_modules
-functions/.env
-.firebase
-firebase-debug.log
-firebase-debug.*.log
 server.log
 
 # karafun relay (see relay/README.md)

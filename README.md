@@ -14,7 +14,7 @@ StreamCast Pro is a professional-grade Next.js application designed to enhance l
 - **Twitch Chat Overlay**: Beautiful, customizable real-time Twitch chat overlays using `tmi.js`.
 - **KaraFun Integration**: Connects with KaraFun to seamlessly display "Now Playing" popups and upcoming song queues directly on stream.
 - **Broadcaster Dashboard**: Secure backend for managing stream settings, overlay URLs, and Mod Links.
-- **Real-time Configuration**: Uses Firebase Firestore and Realtime Database for instant overlay updates without requiring browser refreshes in OBS.
+- **Real-time Configuration**: Uses Supabase Realtime (Postgres changes) for instant overlay updates without requiring browser refreshes in OBS.
 - **Discord Notifications**: Automated webhook alerts for newly registered broadcasters awaiting approval.
 - **Telemetry & Analytics**: Comprehensive frontend and backend usage tracking via PostHog, safely wrapped to protect API performance.
 
@@ -22,7 +22,8 @@ StreamCast Pro is a professional-grade Next.js application designed to enhance l
 
 - **Framework**: [Next.js](https://nextjs.org/) (App Router)
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) & [Framer Motion](https://www.framer.com/motion/) for animations
-- **Database & Auth**: [Firebase v12](https://firebase.google.com/) (Client & Admin SDKs)
+- **Database & Auth**: Self-hosted [Supabase](https://supabase.com/) (Postgres + GoTrue Twitch login + Realtime), see `supabase/`
+- **KaraFun relay**: small Node service in `relay/` that holds the KaraFun socket and processes remote commands
 - **Twitch Connection**: `tmi.js`
 - **Analytics**: `posthog-js` & `posthog-node`
 
@@ -41,19 +42,13 @@ npm install
 Create a `.env.local` file in the root directory. You will need to provide the following keys to use all features:
 
 ```env
-# Firebase Client (Public)
-NEXT_PUBLIC_FIREBASE_API_KEY=your_api_key
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your_auth_domain
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your_storage_bucket
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id
-NEXT_PUBLIC_FIREBASE_APP_ID=your_app_id
-NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=your_measurement_id
+# Supabase (Public)
+NEXT_PUBLIC_SUPABASE_URL=https://your-supabase-host
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key
+NEXT_PUBLIC_TWITCH_CLIENT_ID=your_twitch_client_id
 
-# Firebase Admin (Secret)
-FIREBASE_PROJECT_ID=your_project_id
-FIREBASE_CLIENT_EMAIL=your_client_email
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYourKeyHere\n-----END PRIVATE KEY-----\n"
+# Supabase Admin (Secret, server-side API routes only)
+SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
 
 # API & Telemetry (Secret)
 DISCORD_WEBHOOK_URL=your_discord_webhook_url
@@ -74,6 +69,6 @@ npm run dev
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
 ## 🔒 Security
-- All sensitive keys (like `FIREBASE_PRIVATE_KEY`) are kept fully server-side within the Next.js API Routes.
-- API endpoints are securely gated using a combination of Firebase Authentication and secure Token verification utilizing `crypto.timingSafeEqual`.
+- All sensitive keys (like `SUPABASE_SERVICE_ROLE_KEY`) are kept fully server-side within the Next.js API Routes.
+- Data access is gated by Postgres Row Level Security; API endpoints use Supabase Auth JWTs or a per-user API token verified with `crypto.timingSafeEqual`.
 - Application gracefully degrades functionality (returning 404s/503s) if third-party hooks are offline.
