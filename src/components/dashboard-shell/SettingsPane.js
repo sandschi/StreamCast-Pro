@@ -3,7 +3,7 @@
 import { useAuth } from '@/context/AuthContext';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSettingsData, SOUNDS } from '@/hooks/useSettingsData';
-import { Settings as SettingsIcon, Save, Send, XCircle, Sparkles, Move, Trash2 } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Send, XCircle, Sparkles, Move } from 'lucide-react';
 import Pane from './Pane';
 import Field from './Field';
 import ToolBtn from './ToolBtn';
@@ -122,14 +122,12 @@ export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMaste
                     and for the master admin (see DeleteAccountModal/route -
                     that account can't self-delete without stranding the app). */}
                 {!isModeratorMode && !isMasterAdmin ? (
-                    <div className="wp-msg wp-msg-error" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ border: '1px solid rgba(255,107,107,.5)', borderRadius: 12, background: 'rgba(255,107,107,.08)', padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 16 }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 700 }}>Delete account</div>
-                            <div style={{ fontSize: 13, color: t.dim }}>Permanently delete your account and all associated data. This cannot be undone.</div>
+                            <b style={{ color: t.danger, fontSize: 16 }}>Danger Zone</b>
+                            <div style={{ fontSize: 14, color: t.dim }}>Permanently delete your account and all associated data.</div>
                         </div>
-                        <button type="button" className="wp-btn wp-btn-danger wp-btn-sm" onClick={() => setShowDeleteModal(true)}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Trash2 size={14} aria-hidden="true" />Delete my account</span>
-                        </button>
+                        <button type="button" className="wp-btn wp-btn-danger wp-btn-sm" onClick={() => setShowDeleteModal(true)}>Delete My Account</button>
                     </div>
                 ) : (
                     <p className="wp-hint" style={{ margin: 0 }}>Account settings are only available on your own dashboard{isMasterAdmin ? ', and the master admin account cannot be deleted' : ''}.</p>

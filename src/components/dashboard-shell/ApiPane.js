@@ -1,6 +1,7 @@
 'use client';
 
-import { Terminal, Key, Check, Copy, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
+import { Terminal, Key, Check, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { useApiSettingsData, REMOTE_ACTIONS } from '@/hooks/useApiSettingsData';
 import Pane from './Pane';
 import Field from './Field';
@@ -10,6 +11,7 @@ import TextInput from '@/components/ui/TextInput';
 
 export default function ApiPane({ t, d, targetUid, user, privateConfig, setPrivateConfig, isMasterAdmin, userRole }) {
     const { generatingToken, copyState, error, handleGenerateToken, copyApiCommand, copyTokenOnly } = useApiSettingsData({ targetUid, user, privateConfig, setPrivateConfig, isMasterAdmin, userRole });
+    const [reveal, setReveal] = useState(false);
     const icon = <Terminal size={18} strokeWidth={1.8} aria-hidden="true" />;
 
     if (!privateConfig?.apiToken) {
@@ -58,11 +60,18 @@ export default function ApiPane({ t, d, targetUid, user, privateConfig, setPriva
             <ResizableWidth t={t} storageKey="sc-inspector-w" defaultWidth={d.inspector} minWidth={260} maxWidth={480} style={{ display: 'flex', flexDirection: 'column', gap: d.gutter }}>
                 <Pane t={t} d={d} icon={<Key size={18} strokeWidth={1.8} aria-hidden="true" />} title="API Token">
                     <Field t={t} label="Active token">
-                        <TextInput t={t} mono readOnly value={privateConfig.apiToken} />
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                                <TextInput t={t} mono readOnly value={reveal ? privateConfig.apiToken : '•'.repeat(24)} />
+                            </div>
+                            <button type="button" className="wp-icon-btn" onClick={() => setReveal(r => !r)} aria-label={reveal ? 'Hide token' : 'Show token'} aria-pressed={reveal}>
+                                {reveal ? <EyeOff size={18} strokeWidth={1.8} /> : <Eye size={18} strokeWidth={1.8} />}
+                            </button>
+                        </div>
                     </Field>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                        <button type="button" className="wp-mini" onClick={handleGenerateToken} disabled={generatingToken}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><RefreshCw size={14} aria-hidden="true" />{generatingToken ? 'Revoking…' : 'Regenerate'}</span></button>
-                        <button type="button" className="wp-mini go" onClick={copyTokenOnly}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Copy size={14} aria-hidden="true" />Copy</span></button>
+                    <div style={{ display: 'flex', gap: 12 }}>
+                        <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={handleGenerateToken} disabled={generatingToken}>{generatingToken ? 'Revoking…' : 'Regenerate'}</button>
+                        <button type="button" className="wp-btn wp-btn-sm" onClick={copyTokenOnly}>Copy</button>
                     </div>
                     <span style={{ fontSize: 13, color: t.dim }}>Regenerating invalidates every existing remote URL.</span>
                     {error && <p role="alert" className="wp-msg wp-msg-error" style={{ margin: 0 }}>{error}</p>}

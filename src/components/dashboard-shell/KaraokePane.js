@@ -10,7 +10,6 @@ import Pane from './Pane';
 import Field from './Field';
 import ToolBtn from './ToolBtn';
 import SingerPicker from './SingerPicker';
-import { tiny } from './treatments';
 import EmptyState from '@/components/ui/EmptyState';
 import TextInput from '@/components/ui/TextInput';
 import ToggleSwitch from '@/components/ui/ToggleSwitch';
@@ -25,16 +24,16 @@ function SongRow({ t, song, canSelfAdd, canRequest, isMod, onlineSingers, rotati
 
     return (
         <div style={{ ...row(t), position: 'relative' }}>
-            {song.img && <Image src={song.img} alt="" width={32} height={32} style={{ flex: 'none', objectFit: 'cover' }} />}
+            {song.img && <Image src={song.img} alt="" width={36} height={36} style={{ flex: 'none', objectFit: 'cover', borderRadius: 4 }} />}
             <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, fontWeight: 600, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title}</div>
-                <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: t.dim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist}</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title}</div>
+                <div style={{ fontSize: 13, color: t.dim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist}</div>
             </div>
             <div style={btnRow}>
                 {canSelfAdd && (
                     <>
-                        <ToolBtn t={t} icon={<Mic size={11} />} onClick={() => onSelfAdd(song, null)}>Add for myself</ToolBtn>
-                        <ToolBtn t={t} icon={<UserPlus size={11} />} onClick={() => setPicker(picker === 'duet' ? null : 'duet')}>Duet</ToolBtn>
+                        <ToolBtn t={t} primary onClick={() => onSelfAdd(song, null)}>Add for myself</ToolBtn>
+                        <ToolBtn t={t} onClick={() => setPicker(picker === 'duet' ? null : 'duet')}>Duet</ToolBtn>
                     </>
                 )}
                 {canRequest && <ToolBtn t={t} onClick={() => setPicker(picker === 'request' ? null : 'request')}>Request…</ToolBtn>}
@@ -199,244 +198,185 @@ export default function KaraokePane({ t, d, targetUid, userRole, user, userSetti
 
     if (!userSettings?.karaokeEnabled) {
         return (
-            <Pane t={t} d={d} icon={<Mic size={13} />} title="Karaoke">
-                <EmptyState icon={<Mic size={32} />} title="Karaoke requests are disabled." hint="Enable it from Settings → Sound & Media to open this up to your channel." />
+            <Pane t={t} d={d} icon={<Mic size={18} strokeWidth={1.8} />} title="Karaoke">
+                <EmptyState size="lg" icon={<Mic size={26} strokeWidth={1.8} />} title="Karaoke is disabled" hint="Enable it in Settings, tab Sound and Media, to open this up to your channel." />
             </Pane>
         );
     }
     if (!partyId) {
         return (
-            <Pane t={t} d={d} icon={<Mic size={13} />} title="Karaoke">
-                <EmptyState icon={<Mic size={32} />} title="No KaraFun Party ID set." hint="Set your Party ID on the KaraFun tab first." />
+            <Pane t={t} d={d} icon={<Mic size={18} strokeWidth={1.8} />} title="Karaoke">
+                <EmptyState size="lg" icon={<Mic size={26} strokeWidth={1.8} />} title="No Party ID set" hint="Set your Party ID on the KaraFun tab first." />
             </Pane>
         );
     }
 
+    const iconBtn = { flex: 'none', display: 'grid', placeItems: 'center', width: 28, height: 28, border: 0, background: 'transparent', color: t.faint };
+    const ic = (I) => <I size={16} strokeWidth={1.8} aria-hidden="true" />;
+    const upcoming = queueData?.upcoming || [];
+    const reqRow = (key, title, sub, actions) => (
+        <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 48, borderBottom: '1px solid #232323' }}>
+            <div className="song" style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
+                <div style={{ fontSize: 13, color: t.dim }}>{sub}</div>
+            </div>
+            <div style={btnRow}>{actions}</div>
+        </div>
+    );
+    const pane = (icon, title, children, extra) => (
+        <Pane t={t} d={d} icon={icon} title={title} actions={extra} fixed scroll={false}>{children}</Pane>
+    );
+
     return (
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: d.gutter }}>
-            <Pane t={t} d={d} icon={<Search size={13} />} title="Search Songs" flush>
-                <div style={{ padding: d.pad, borderBottom: `1px solid ${t.hair}` }}>
-                    <TextInput t={t} value={searchTerm} onChange={setSearchTerm} placeholder="Search a song, artist…" />
-                </div>
-                {!requestsOpen && (
-                    <div style={{ padding: d.pad, borderBottom: `1px solid ${t.hair}`, background: t.inset, ...tiny(t), color: t.faint }}>
-                        Public requests are paused{canSelfAdd ? ' — add songs for yourself below.' : '.'}
+            {/* Left: search and the queue, as on the board. */}
+            <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: d.gutter }}>
+                <Pane t={t} d={d} icon={<Search size={18} strokeWidth={1.8} />} title="Search Songs" flush>
+                    <div style={{ padding: 16 }}>
+                        <TextInput t={t} value={searchTerm} onChange={setSearchTerm} placeholder="Search a song, artist…" />
                     </div>
-                )}
-                {searching && <div style={{ padding: d.pad, ...tiny(t), color: t.faint }}>Searching…</div>}
-                {!searching && searchTerm && visibleResults.length === 0 && <EmptyState icon={<Search size={28} />} title="No matches." />}
-                {visibleResults.map(song => (
-                    <SongRow key={song.songId} t={t} song={song} canSelfAdd={canSelfAdd} canRequest={requestsOpen} isMod={isMod}
-                        onlineSingers={onlineSingers} rotationMembers={rotationMembers}
-                        onSelfAdd={handleSelfAdd} onRequest={handleRequest} onAddForOther={handleAddForOther} />
-                ))}
-            </Pane>
+                    {!requestsOpen && (
+                        <div style={{ padding: '10px 16px', borderTop: `1px solid ${t.hair}`, fontSize: 13, color: t.dim }}>
+                            Public requests are paused{canSelfAdd ? ' — add songs for yourself below.' : '.'}
+                        </div>
+                    )}
+                    {searching && <div style={{ padding: '10px 16px', fontSize: 13, color: t.dim }}>Searching…</div>}
+                    {!searching && searchTerm && visibleResults.length === 0 && <EmptyState icon={<Search size={22} strokeWidth={1.8} />} title="No matches" />}
+                    {visibleResults.map(song => (
+                        <SongRow key={song.songId} t={t} song={song} canSelfAdd={canSelfAdd} canRequest={requestsOpen} isMod={isMod}
+                            onlineSingers={onlineSingers} rotationMembers={rotationMembers}
+                            onSelfAdd={handleSelfAdd} onRequest={handleRequest} onAddForOther={handleAddForOther} />
+                    ))}
+                </Pane>
 
-            {/* A grid, not a narrow single-column sidebar - up to seven panels can
-                stack here (queue, rotation, participation, controls, duet
-                invites, requests, public requests), and forcing them all one-
-                wide wasted the dashboard's actual width. */}
-            <div style={{ flex: 1.2, minWidth: 0, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoRows: 'min-content', alignContent: 'start', gap: d.gutter, overflowY: 'auto' }}>
-                <Pane t={t} d={d} icon={<Music size={13} />} title="Queue" flush>
-                    <div style={{ padding: d.pad, borderBottom: `1px solid ${t.hair}`, background: t.inset }}>
-                        <div style={{ ...tiny(t), color: t.faint }}>Now playing</div>
-                        {queueData?.currentSong ? (
-                            <div style={{ marginTop: 4, display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-                                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 13.5, fontWeight: 700, color: t.text }}>{queueData.currentSong.title}</span>
-                                <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: t.dim }}>{queueData.currentSong.singer}</span>
-                            </div>
-                        ) : (
-                            <div style={{ marginTop: 4, fontFamily: 'var(--font-sans)', fontSize: 12, color: t.faint }}>Nothing playing.</div>
-                        )}
-                    </div>
-                    {(queueData?.upcoming || []).length === 0 ? (
-                        <EmptyState icon={<Music size={24} />} title="Queue is empty." />
-                    ) : queueData.upcoming.map((song, i) => {
+                <Pane t={t} d={d} icon={<Music size={18} strokeWidth={1.8} />} title="Queue" flush>
+                    {queueData?.currentSong && (
+                        <div style={{ padding: '12px 16px', borderBottom: `1px solid ${t.hair}`, background: 'linear-gradient(90deg, rgba(7,252,3,.08), transparent)', display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <span className="wp-badge g">Now playing</span>
+                            <span style={{ fontSize: 15, fontWeight: 700, color: t.text }}>{queueData.currentSong.title}</span>
+                            <span style={{ fontSize: 13, color: t.dim }}>{queueData.currentSong.singer}</span>
+                        </div>
+                    )}
+                    {upcoming.length === 0 ? (
+                        <EmptyState icon={<Music size={22} strokeWidth={1.8} />} title="Queue is empty" />
+                    ) : upcoming.map((song, i) => {
                         const names = (song.singer || '').split(/\s*&\s*/).map(s => s.trim());
                         const isMine = names.includes(singerName);
+                        const canUp = song.queueId && i !== 0;
+                        const canDown = song.queueId && i !== upcoming.length - 1;
                         return (
                             <div key={song.queueId || i} style={row(t)}>
-                                <span style={{ width: 16, flex: 'none', ...tiny(t), color: t.faint }}>{i + 1}</span>
+                                <span className="qn" style={{ width: 26, flex: 'none', textAlign: 'center', fontSize: 13, color: t.faint }}>{i + 1}</span>
                                 <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title}</div>
-                                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: t.faint, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.singer}</div>
+                                    <div style={{ fontSize: 15, fontWeight: 700, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title}</div>
+                                    <div style={{ fontSize: 13, color: t.dim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist ? `${song.artist} · ` : ''}{song.singer}</div>
                                 </div>
                                 {isMine && (
                                     <>
-                                        <button type="button" disabled={!song.queueId || i === 0} title="Move up" onClick={() => moveInQueue(song.queueId, i, i - 1)} style={{ flex: 'none', display: 'grid', placeItems: 'center', width: 22, height: 22, appearance: 'none', border: 'none', background: 'transparent', color: t.faint, cursor: (song.queueId && i !== 0) ? 'pointer' : 'default', opacity: (song.queueId && i !== 0) ? 1 : 0.4 }}>
-                                            <ArrowUp size={13} />
-                                        </button>
-                                        <button type="button" disabled={!song.queueId || i === queueData.upcoming.length - 1} title="Move down" onClick={() => moveInQueue(song.queueId, i, i + 1)} style={{ flex: 'none', display: 'grid', placeItems: 'center', width: 22, height: 22, appearance: 'none', border: 'none', background: 'transparent', color: t.faint, cursor: (song.queueId && i !== queueData.upcoming.length - 1) ? 'pointer' : 'default', opacity: (song.queueId && i !== queueData.upcoming.length - 1) ? 1 : 0.4 }}>
-                                            <ArrowDown size={13} />
-                                        </button>
+                                        <button type="button" disabled={!canUp} aria-label="Move up" title="Move up" onClick={() => moveInQueue(song.queueId, i, i - 1)} style={{ ...iconBtn, cursor: canUp ? 'pointer' : 'default', opacity: canUp ? 1 : 0.4 }}>{ic(ArrowUp)}</button>
+                                        <button type="button" disabled={!canDown} aria-label="Move down" title="Move down" onClick={() => moveInQueue(song.queueId, i, i + 1)} style={{ ...iconBtn, cursor: canDown ? 'pointer' : 'default', opacity: canDown ? 1 : 0.4 }}>{ic(ArrowDown)}</button>
                                     </>
                                 )}
                                 {(isMod || isMine) && (
-                                    <button type="button" disabled={!song.queueId} title={song.queueId ? 'Remove from queue' : 'Not removable yet'} onClick={() => removeFromQueue(song.queueId)} style={{ flex: 'none', display: 'grid', placeItems: 'center', width: 22, height: 22, appearance: 'none', border: 'none', background: 'transparent', color: t.faint, cursor: song.queueId ? 'pointer' : 'default', opacity: song.queueId ? 1 : 0.4 }}>
-                                        <Trash2 size={13} />
-                                    </button>
+                                    <button type="button" disabled={!song.queueId} aria-label="Remove from queue" title={song.queueId ? 'Remove from queue' : 'Not removable yet'} onClick={() => removeFromQueue(song.queueId)} style={{ ...iconBtn, cursor: song.queueId ? 'pointer' : 'default', opacity: song.queueId ? 1 : 0.4 }}>{ic(Trash2)}</button>
                                 )}
                             </div>
                         );
                     })}
                 </Pane>
-
-                <Pane t={t} d={d} icon={<Users size={13} />} title="Rotation Order">
-                    {/* Read-only here (management lives on the KaraFun Mod tab's
-                        Rotation Order panel) - sourced from the shared
-                        rotationMembers so offline singers and guest entries
-                        (no account, added straight from chat) show up
-                        correctly, not just currently-online people. */}
-                    {rotationMembers.length === 0 ? (
-                        <EmptyState icon={<Users size={28} />} title="Nobody in the rotation yet." />
-                    ) : rotationMembers.map((s, i) => (
-                        <div key={s.id} style={{ ...row(t), opacity: s.sittingOut ? 0.55 : 1 }}>
-                            <span style={{ width: 14, flex: 'none', display: 'grid', placeItems: 'center' }}>
-                                {s.id === (queueData?.currentSong ? activeSingerUid : nextSingerUid) && <ArrowRight size={13} color="var(--primary-500)" />}
-                            </span>
-                            <Avatar photoURL={s.photoURL} username={s.twitchUsername} size={20} />
-                            <span style={{ flex: 1, fontFamily: 'var(--font-sans)', fontSize: 12, color: t.text }}>{s.twitchUsername || s.displayName}{s.sittingOut ? ' (sitting out)' : ''}</span>
-                        </div>
-                    ))}
-                </Pane>
-
-                {(isSinger || isMod) && (
-                    <Pane t={t} d={d} icon={<Mic size={13} />} title="My Participation">
-                        <ToggleSwitch t={t} checked={iAmParticipating} onChange={toggleParticipating} label="Participating tonight" description={isMod ? "On = you're in Rotation Order and pickable for requests/duets." : "Off = you can still request songs, but won't be pickable."} />
-                        {iAmParticipating && (
-                            <div style={{ marginTop: 8 }}>
-                                <ToggleSwitch t={t} checked={!!myPerm?.sittingOut} onChange={toggleSittingOut} label="Sitting out" description="Skip me for turns until I turn this back off. Keeps my place and queued songs." />
-                            </div>
-                        )}
-                    </Pane>
-                )}
-
-                {isMyTurn && (
-                    <Pane t={t} d={d} icon={<Play size={13} />} title={queueData?.currentSong ? `Now: ${queueData.currentSong.title}` : 'Your turn is next'}>
-                        {/* Play/Skip stay visible with nothing playing yet - Play is
-                            exactly how you start your own turn, so hiding it until
-                            something's already playing removed the one control the
-                            person whose turn it is actually needs. */}
-                        <div style={{ display: 'flex', gap: 8 }}>
-                            <ToolBtn t={t} icon={queueData?.playState === 'playing' ? <Pause size={12} /> : <Play size={12} />} onClick={playSong}>{queueData?.playState === 'playing' ? 'Pause' : 'Play'}</ToolBtn>
-                            <ToolBtn t={t} icon={<SkipForward size={12} />} onClick={skipSong}>Skip</ToolBtn>
-                        </div>
-                        {!queueData?.currentSong ? (
-                            <EmptyState icon={<Play size={28} />} title="Nothing playing yet." hint="Play starts your song once it's up." />
-                        ) : (
-                            <>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: d.gap }}>
-                                    <Field t={t} label="Key">
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                            <ToolBtn t={t} disabled={pitch <= -6} onClick={() => { adjustPitch(-1); setPitch(p => p - 1); }}>-</ToolBtn>
-                                            <span style={{ ...tiny(t), color: t.text, minWidth: 24, textAlign: 'center' }}>{pitch > 0 ? `+${pitch}` : pitch}</span>
-                                            <ToolBtn t={t} disabled={pitch >= 6} onClick={() => { adjustPitch(1); setPitch(p => p + 1); }}>+</ToolBtn>
-                                        </div>
-                                    </Field>
-                                    <Field t={t} label="Tempo">
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                            <ToolBtn t={t} disabled={tempo <= -50} onClick={() => { adjustTempo(-5); setTempo(v => v - 5); }}>-</ToolBtn>
-                                            <span style={{ ...tiny(t), color: t.text, minWidth: 32, textAlign: 'center' }}>{tempo > 0 ? `+${tempo}%` : `${tempo}%`}</span>
-                                            <ToolBtn t={t} disabled={tempo >= 50} onClick={() => { adjustTempo(5); setTempo(v => v + 5); }}>+</ToolBtn>
-                                        </div>
-                                    </Field>
-                                </div>
-                                <RangeSlider t={t} label="General Volume" value={genVol} onChange={v => { setGenVol(v); setVolume(v); }} />
-                                {isDuetOnAir ? (
-                                    <>
-                                        <RangeSlider t={t} label="Lead Vocal 1" value={leadVol1} onChange={v => { setLeadVol1(v); setLeadVocalVolume('1', v); }} />
-                                        <RangeSlider t={t} label="Lead Vocal 2" value={leadVol2} onChange={v => { setLeadVol2(v); setLeadVocalVolume('2', v); }} />
-                                    </>
-                                ) : (
-                                    <>
-                                        <RangeSlider t={t} label="Backing Vocals" value={bvVol} onChange={v => { setBvVol(v); setBackingVocalsVolume(v); }} />
-                                        <RangeSlider t={t} label="Lead Vocal" value={leadVol1} onChange={v => { setLeadVol1(v); setLeadVocalVolume('1', v); }} />
-                                    </>
-                                )}
-                            </>
-                        )}
-                    </Pane>
-                )}
-
-                {myDuetInvites.length > 0 && (
-                    <Pane t={t} d={d} icon={<UserPlus size={13} />} title="Duet Invites For You">
-                        {myDuetInvites.map(entry => (
-                            <div key={entry.id} style={row(t)}>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: t.text }}>{entry.title}</div>
-                                    <div style={{ ...tiny(t), color: t.faint }}>with {entry.requestedByName}</div>
-                                </div>
-                                <div style={btnRow}>
-                                    <ToolBtn t={t} icon={<Check size={11} />} onClick={() => respondToDuetInvite(entry, true, singerName, addToQueue)}>Accept</ToolBtn>
-                                    <ToolBtn t={t} icon={<X size={11} />} onClick={() => respondToDuetInvite(entry, false, singerName, addToQueue)}>Decline</ToolBtn>
-                                </div>
-                            </div>
-                        ))}
-                    </Pane>
-                )}
-
-                {myPendingDuetInvites.length > 0 && (
-                    <Pane t={t} d={d} icon={<UserPlus size={13} />} title="Duet Invite Sent">
-                        {myPendingDuetInvites.map(entry => (
-                            <div key={entry.id} style={row(t)}>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: t.text }}>{entry.title}</div>
-                                    <div style={{ ...tiny(t), color: t.faint }}>waiting on {nameFor(entry.targetSingerUid)}</div>
-                                </div>
-                                <ToolBtn t={t} icon={<X size={11} />} onClick={() => dropDeclinedDuet(entry.id)}>Cancel</ToolBtn>
-                            </div>
-                        ))}
-                    </Pane>
-                )}
-
-                {myDeclinedDuets.length > 0 && (
-                    <Pane t={t} d={d} icon={<UserPlus size={13} />} title="Duet Declined">
-                        {myDeclinedDuets.map(entry => (
-                            <div key={entry.id} style={row(t)}>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: t.text }}>{entry.title}</div>
-                                    <div style={{ ...tiny(t), color: t.faint }}>they said no</div>
-                                </div>
-                                <div style={btnRow}>
-                                    <ToolBtn t={t} onClick={() => singSoloAfterDecline(entry, singerName, addToQueue)}>Sing Solo</ToolBtn>
-                                    <ToolBtn t={t} icon={<X size={11} />} onClick={() => dropDeclinedDuet(entry.id)}>Drop</ToolBtn>
-                                </div>
-                            </div>
-                        ))}
-                    </Pane>
-                )}
-
-                {(isSinger && iAmParticipating) && myRequests.length > 0 && (
-                    <Pane t={t} d={d} icon={<Mic size={13} />} title="Requests For You">
-                        {myRequests.map(reqst => (
-                            <div key={reqst.id} style={row(t)}>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: t.text }}>{reqst.title}</div>
-                                    <div style={{ ...tiny(t), color: t.faint }}>requested by {reqst.requestedByName}</div>
-                                </div>
-                                <div style={btnRow}>
-                                    <ToolBtn t={t} icon={<Check size={11} />} onClick={() => acceptRequest(reqst, singerName, addToQueue)}>Accept</ToolBtn>
-                                    <ToolBtn t={t} icon={<X size={11} />} onClick={() => declineAsTarget(reqst.id)}>Decline</ToolBtn>
-                                </div>
-                            </div>
-                        ))}
-                    </Pane>
-                )}
-
-                {(isSinger && iAmParticipating) && publicRequests.length > 0 && (
-                    <Pane t={t} d={d} icon={<Users size={13} />} title="Public Requests">
-                        {publicRequests.map(reqst => (
-                            <div key={reqst.id} style={row(t)}>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: t.text }}>{reqst.title}</div>
-                                    <div style={{ ...tiny(t), color: t.faint }}>requested by {reqst.requestedByName}</div>
-                                </div>
-                                <ToolBtn t={t} icon={<Check size={11} />} onClick={() => acceptRequest(reqst, singerName, addToQueue)}>Claim</ToolBtn>
-                            </div>
-                        ))}
-                    </Pane>
-                )}
             </div>
+
+            {/* Right: my participation, my turn, requests for me, then the read-only rotation. */}
+            <aside style={{ width: 380, flex: 'none', minHeight: 0, display: 'flex', flexDirection: 'column', gap: d.gutter, overflowY: 'auto' }}>
+                {(isSinger || isMod) && pane(<Mic size={18} strokeWidth={1.8} />, 'My Participation', <>
+                    <ToggleSwitch t={t} checked={iAmParticipating} onChange={toggleParticipating} label="Participating tonight" description={isMod ? "You are in the rotation and pickable for requests and duets." : "Off: you can still request songs, but won't be pickable."} />
+                    {iAmParticipating && (
+                        <ToggleSwitch t={t} checked={!!myPerm?.sittingOut} onChange={toggleSittingOut} label="Sitting out" description="Skip me for turns. Keeps my place and queued songs." />
+                    )}
+                </>)}
+
+                {isMyTurn && pane(<Play size={18} strokeWidth={1.8} />, queueData?.currentSong ? `Now: ${queueData.currentSong.title}` : 'Your turn is next', <>
+                    {/* Play/Skip stay visible with nothing playing yet - Play is exactly how you start your own turn. */}
+                    <div style={{ display: 'flex', gap: 8 }}>
+                        <ToolBtn t={t} icon={queueData?.playState === 'playing' ? <Pause size={14} /> : <Play size={14} />} onClick={playSong}>{queueData?.playState === 'playing' ? 'Pause' : 'Play'}</ToolBtn>
+                        <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={skipSong}>Skip</button>
+                    </div>
+                    {!queueData?.currentSong ? (
+                        <EmptyState icon={<Play size={22} strokeWidth={1.8} />} title="Nothing playing yet" hint="Play starts your song once it's up." />
+                    ) : (
+                        <>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: d.gap }}>
+                                <Field t={t} label="Key">
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                        <ToolBtn t={t} disabled={pitch <= -6} onClick={() => { adjustPitch(-1); setPitch(p => p - 1); }}>-</ToolBtn>
+                                        <span style={{ fontSize: 15, color: t.text, minWidth: 24, textAlign: 'center' }}>{pitch > 0 ? `+${pitch}` : pitch}</span>
+                                        <ToolBtn t={t} disabled={pitch >= 6} onClick={() => { adjustPitch(1); setPitch(p => p + 1); }}>+</ToolBtn>
+                                    </div>
+                                </Field>
+                                <Field t={t} label="Tempo">
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                        <ToolBtn t={t} disabled={tempo <= -50} onClick={() => { adjustTempo(-5); setTempo(v => v - 5); }}>-</ToolBtn>
+                                        <span style={{ fontSize: 15, color: t.text, minWidth: 36, textAlign: 'center' }}>{tempo > 0 ? `+${tempo}%` : `${tempo}%`}</span>
+                                        <ToolBtn t={t} disabled={tempo >= 50} onClick={() => { adjustTempo(5); setTempo(v => v + 5); }}>+</ToolBtn>
+                                    </div>
+                                </Field>
+                            </div>
+                            <RangeSlider t={t} label="General Volume" value={genVol} unit="%" onChange={v => { setGenVol(v); setVolume(v); }} />
+                            {isDuetOnAir ? (
+                                <>
+                                    <RangeSlider t={t} label="Lead Vocal 1" value={leadVol1} unit="%" onChange={v => { setLeadVol1(v); setLeadVocalVolume('1', v); }} />
+                                    <RangeSlider t={t} label="Lead Vocal 2" value={leadVol2} unit="%" onChange={v => { setLeadVol2(v); setLeadVocalVolume('2', v); }} />
+                                </>
+                            ) : (
+                                <>
+                                    <RangeSlider t={t} label="Lead Vocal" value={leadVol1} unit="%" onChange={v => { setLeadVol1(v); setLeadVocalVolume('1', v); }} />
+                                    <RangeSlider t={t} label="Backing Vocals" value={bvVol} unit="%" onChange={v => { setBvVol(v); setBackingVocalsVolume(v); }} />
+                                </>
+                            )}
+                        </>
+                    )}
+                </>)}
+
+                {(isSinger && iAmParticipating) && myRequests.length > 0 && pane(<Mic size={18} strokeWidth={1.8} />, 'Requests For You', myRequests.map(reqst => reqRow(
+                    reqst.id, reqst.title, `from ${reqst.requestedByName}`, <>
+                        <button type="button" className="wp-mini go" aria-label="Accept" onClick={() => acceptRequest(reqst, singerName, addToQueue)}><span>{ic(Check)}</span></button>
+                        <button type="button" className="wp-mini warn" aria-label="Decline" onClick={() => declineAsTarget(reqst.id)}><span>{ic(X)}</span></button>
+                    </>)), <span className="wp-badge m">{myRequests.length}</span>)}
+
+                {myDuetInvites.length > 0 && pane(<UserPlus size={18} strokeWidth={1.8} />, 'Duet Invites For You', myDuetInvites.map(entry => reqRow(
+                    entry.id, entry.title, `with ${entry.requestedByName}`, <>
+                        <button type="button" className="wp-mini go" aria-label="Accept" onClick={() => respondToDuetInvite(entry, true, singerName, addToQueue)}><span>{ic(Check)}</span></button>
+                        <button type="button" className="wp-mini warn" aria-label="Decline" onClick={() => respondToDuetInvite(entry, false, singerName, addToQueue)}><span>{ic(X)}</span></button>
+                    </>)))}
+
+                {myPendingDuetInvites.length > 0 && pane(<UserPlus size={18} strokeWidth={1.8} />, 'Duet Invite Sent', myPendingDuetInvites.map(entry => reqRow(
+                    entry.id, entry.title, `waiting on ${nameFor(entry.targetSingerUid)}`,
+                    <ToolBtn t={t} icon={<X size={14} />} onClick={() => dropDeclinedDuet(entry.id)}>Cancel</ToolBtn>)))}
+
+                {myDeclinedDuets.length > 0 && pane(<UserPlus size={18} strokeWidth={1.8} />, 'Duet Declined', myDeclinedDuets.map(entry => reqRow(
+                    entry.id, entry.title, 'they said no', <>
+                        <ToolBtn t={t} onClick={() => singSoloAfterDecline(entry, singerName, addToQueue)}>Sing Solo</ToolBtn>
+                        <ToolBtn t={t} icon={<X size={14} />} onClick={() => dropDeclinedDuet(entry.id)}>Drop</ToolBtn>
+                    </>)))}
+
+                {(isSinger && iAmParticipating) && publicRequests.length > 0 && pane(<Users size={18} strokeWidth={1.8} />, 'Public Requests', publicRequests.map(reqst => reqRow(
+                    reqst.id, reqst.title, `from ${reqst.requestedByName}`,
+                    <ToolBtn t={t} primary icon={<Check size={14} />} onClick={() => acceptRequest(reqst, singerName, addToQueue)}>Claim</ToolBtn>)))}
+
+                {/* Read-only here (management lives on the KaraFun tab's Rotation Order panel); sourced from the shared
+                    rotationMembers so offline singers and guest entries show up too. */}
+                {pane(<Users size={18} strokeWidth={1.8} />, 'Rotation Order', rotationMembers.length === 0 ? (
+                    <EmptyState icon={<Users size={22} strokeWidth={1.8} />} title="Nobody in the rotation yet" />
+                ) : rotationMembers.map((s) => (
+                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, borderBottom: '1px solid #232323', opacity: s.sittingOut ? 0.55 : 1 }}>
+                        <span style={{ width: 16, flex: 'none', display: 'grid', placeItems: 'center' }}>
+                            {s.id === (queueData?.currentSong ? activeSingerUid : nextSingerUid) && <ArrowRight size={14} color={t.accent} />}
+                        </span>
+                        <Avatar photoURL={s.photoURL} username={s.twitchUsername} size={24} />
+                        <span style={{ flex: 1, fontSize: 15, fontWeight: 600, color: t.text }}>{s.twitchUsername || s.displayName}{s.sittingOut ? ' (sitting out)' : ''}</span>
+                    </div>
+                )))}
+            </aside>
         </div>
     );
 }

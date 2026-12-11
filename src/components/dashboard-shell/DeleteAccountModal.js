@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Trash2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 
@@ -55,8 +55,7 @@ export default function DeleteAccountModal({ t, open, onClose }) {
                 style={{ width: '100%', maxWidth: 520, maxHeight: '85vh', overflowY: 'auto', padding: 24 }}
             >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-                    <span style={{ color: t.danger, display: 'inline-flex' }}><AlertTriangle size={20} strokeWidth={1.8} aria-hidden="true" /></span>
-                    <h2 className="font-display" style={{ margin: 0, fontSize: 24, lineHeight: '28px' }}>Delete your account</h2>
+<h2 className="font-display" style={{ margin: 0, fontSize: 26, lineHeight: '30px', color: t.danger }}>Delete account</h2>
                     <span style={{ flex: 1 }} />
                     <button type="button" onClick={deleting ? undefined : onClose} disabled={deleting} aria-label="Close" style={{ appearance: 'none', background: 'transparent', border: 0, color: t.faint, cursor: deleting ? 'default' : 'pointer', display: 'inline-flex' }}>
                         <X size={18} />
@@ -66,8 +65,9 @@ export default function DeleteAccountModal({ t, open, onClose }) {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                     <div>
                         <p style={{ fontSize: 14, color: t.text, margin: '0 0 8px' }}>
-                            This permanently deletes your WidgetPunk account. Specifically, right now:
+                            Your Twitch access is revoked and all your data (settings, history, roles) is deleted. This cannot be undone. There is no backup to restore from.
                         </p>
+                        <p style={{ fontSize: 13, color: t.dim, margin: '0 0 6px' }}>Specifically, right now:</p>
                         <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
                             {[
                                 'Your account and stored access token are deleted immediately, and we tell Twitch to revoke this app’s authorization on your account too — it won’t just quietly reconnect if you sign in again.',
@@ -80,10 +80,6 @@ export default function DeleteAccountModal({ t, open, onClose }) {
                             ))}
                         </ul>
                     </div>
-
-                    <p role="alert" className="wp-msg wp-msg-error" style={{ margin: 0, fontWeight: 700 }}>
-                        This cannot be undone. There is no backup to restore from — once you confirm, this data is gone for good.
-                    </p>
 
                     <label className="wp-field">
                         <span className="wp-label">
@@ -107,7 +103,7 @@ export default function DeleteAccountModal({ t, open, onClose }) {
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 16 }}>
                         <button type="button" className="wp-btn wp-btn-ghost wp-btn-sm" onClick={onClose} disabled={deleting}>Cancel</button>
                         <button type="button" className="wp-btn wp-btn-danger wp-btn-sm" onClick={handleDelete} disabled={!matches || deleting}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Trash2 size={14} aria-hidden="true" />{deleting ? 'Deleting…' : 'Delete my account'}</span>
+                            {deleting ? 'Deleting…' : 'Delete forever'}
                         </button>
                     </div>
                 </div>

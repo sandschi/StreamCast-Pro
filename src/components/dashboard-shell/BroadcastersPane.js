@@ -59,7 +59,7 @@ export default function BroadcastersPane({ t, d }) {
                 {/* One wrapper so this is Pane's only flush child — Pane's own content gap would otherwise land between every row. */}
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                     <div style={HEAD}>
-                        <span style={{ width: 34 }} /><span style={{ flex: 1 }}>Broadcaster</span><span style={{ width: 110 }}>Status</span><span style={{ width: 280 }}>Decision</span>
+                        <span style={{ width: 34 }} /><span style={{ flex: 1 }}>Broadcaster</span><span style={{ width: 110 }}>Status</span><span style={{ width: 260 }}>Decision</span>
                     </div>
                     {broadcasters.map(b => {
                         const status = b.status || 'waiting';
@@ -70,11 +70,12 @@ export default function BroadcastersPane({ t, d }) {
                                     <div style={{ fontSize: 15, fontWeight: 700, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.displayName}</div>
                                     {b.twitchUsername && <div style={{ fontFamily: MONO, fontSize: 12, color: t.faint }}>@{b.twitchUsername}</div>}
                                 </div>
-                                <span style={{ width: 110, flex: 'none' }}><span className={`wp-pill ${PILL[status] || 'y'}`}>{LABEL[status] || 'Waiting'}</span></span>
-                                <div style={{ width: 280, flex: 'none', display: 'flex', gap: 6 }}>
+                                <span style={{ width: 110, flex: 'none' }}><span className={`wp-badge ${PILL[status] || 'y'}`}>{LABEL[status] || 'Waiting'}</span></span>
+                                <div style={{ width: 260, flex: 'none', display: 'flex', gap: 6 }}>
+                                    {/* Per the board: the active Approve is green, the active Deny red, Waiting stays plain. */}
                                     {STATUSES.map(s => (
-                                        <button key={s.id} type="button" className="wp-mini" onClick={() => setStatus(b.id, s.id, status)} aria-pressed={status === s.id}
-                                            style={status === s.id ? { borderColor: TONE[s.id], color: TONE[s.id] } : { color: t.dim }}><span>{s.label}</span></button>
+                                        <button key={s.id} type="button" className={`wp-mini${status === s.id && s.id === 'approved' ? ' go' : ''}${status === s.id && s.id === 'denied' ? ' warn' : ''}`}
+                                            onClick={() => setStatus(b.id, s.id, status)} aria-pressed={status === s.id}><span>{s.label}</span></button>
                                     ))}
                                 </div>
                             </div>
@@ -82,11 +83,11 @@ export default function BroadcastersPane({ t, d }) {
                     })}
                 </div>
             </Pane>
-            <ResizableWidth t={t} storageKey="sc-stats-w" defaultWidth={220} minWidth={180} maxWidth={360} style={{ display: 'flex', flexDirection: 'column', gap: d.gutter }}>
+            <ResizableWidth t={t} storageKey="sc-stats-w" defaultWidth={300} minWidth={220} maxWidth={400} style={{ display: 'flex', flexDirection: 'column', gap: d.gutter }}>
                 {[[broadcasters.length, 'Registered'], [approved, 'Approved'], [waiting, 'Awaiting review']].map(([n, l]) => (
-                    <section key={l} className="wp-pane" style={{ padding: '14px 16px' }}>
-                        <div className="font-display" style={{ fontSize: 32, lineHeight: '36px', color: t.text }}>{n}</div>
-                        <div style={{ marginTop: 4, fontSize: 13, color: t.dim }}>{l}</div>
+                    <section key={l} className="wp-pane" style={{ padding: 16 }}>
+                        <div className="font-display" style={{ fontSize: 40, lineHeight: '44px', color: t.accent }}>{n}</div>
+                        <div style={{ color: t.dim, fontSize: 14 }}>{l}</div>
                     </section>
                 ))}
             </ResizableWidth>
