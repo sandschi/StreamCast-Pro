@@ -313,7 +313,8 @@ export default function KaraokePane({ t, d, targetUid, userRole, user, userSetti
                     )}
                 </>)}
 
-                {isMyTurn && pane(<Play size={18} strokeWidth={1.8} />, queueData?.currentSong ? `Now: ${queueData.currentSong.title}` : 'Your turn is next', <>
+                {/* Turn controls only for roles that sing (the server enforces the same: karafunCommands.authorize). */}
+                {(isSinger || isMod) && isMyTurn && pane(<Play size={18} strokeWidth={1.8} />, queueData?.currentSong ? `Now: ${queueData.currentSong.title}` : 'Your turn is next', <>
                     {/* Play/Skip stay visible with nothing playing yet - Play is exactly how you start your own turn. */}
                     <div style={{ display: 'flex', gap: 8 }}>
                         <button type="button" className="wp-btn wp-btn-sm" onClick={playSong}>

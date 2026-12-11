@@ -73,7 +73,19 @@ function ScaledBubblePreview({ message, settings, boxWidth, boxHeight }) {
     );
 }
 
-export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMasterAdmin, activeSection = 'overlay', onSection }) {
+function DangerZone({ t, onDelete }) {
+    return (
+        <div style={{ border: '1px solid rgba(255,107,107,.5)', borderRadius: 12, background: 'rgba(255,107,107,.08)', padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 16 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+                <b style={{ color: t.danger, fontSize: 16 }}>Danger Zone</b>
+                <div style={{ fontSize: 14, color: t.dim }}>Permanently delete your account and all associated data.</div>
+            </div>
+            <button type="button" className="wp-btn wp-btn-danger wp-btn-sm" onClick={onDelete}>Delete My Account</button>
+        </div>
+    );
+}
+
+export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMasterAdmin, userRole, preview = false, activeSection = 'overlay', onSection }) {
     const { user, userData } = useAuth();
     const {
         effectiveUid, settings, updateSetting, updateAppearanceSetting,
@@ -105,6 +117,21 @@ export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMaste
         return () => ro.disconnect();
     }, []);
 
+    // Every signed-in role gets Settings > Account (so anyone can delete their own account); only a broadcaster (or
+    // the master admin) has the overlay and sound sections, because those are the channel owner's settings.
+    // The master admin can't delete their account, except in a "Preview as" (preview), where the dialog is inert.
+    if (userRole && userRole !== 'broadcaster') {
+        return (
+            <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: d.gutter }}>
+                <Pane t={t} d={d} icon={<SettingsIcon size={18} strokeWidth={1.8} />} title="Settings · Account">
+                    <DangerZone t={t} onDelete={() => setShowDeleteModal(true)} />
+                    <p className="wp-hint" style={{ margin: 0 }}>This deletes your own WidgetPunk account, not the channel you are visiting.</p>
+                </Pane>
+                <DeleteAccountModal t={t} open={showDeleteModal} preview={preview} onClose={() => setShowDeleteModal(false)} />
+            </div>
+        );
+    }
+
     return (
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: d.gutter }}>
             <Pane t={t} d={d} icon={<SettingsIcon size={13} />} title="Overlay Customization"
@@ -117,20 +144,11 @@ export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMaste
                 <SectionTabs active={activeSection} onChange={onSection || (() => { })} />
 
                 {activeSection === 'account' && <>
-                {/* Hidden in Host Mode (this deletes the signed-in person's own
-                    account, not whichever channel is currently being viewed)
-                    and for the master admin (see DeleteAccountModal/route -
-                    that account can't self-delete without stranding the app). */}
-                {!isModeratorMode && !isMasterAdmin ? (
-                    <div style={{ border: '1px solid rgba(255,107,107,.5)', borderRadius: 12, background: 'rgba(255,107,107,.08)', padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 16 }}>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                            <b style={{ color: t.danger, fontSize: 16 }}>Danger Zone</b>
-                            <div style={{ fontSize: 14, color: t.dim }}>Permanently delete your account and all associated data.</div>
-                        </div>
-                        <button type="button" className="wp-btn wp-btn-danger wp-btn-sm" onClick={() => setShowDeleteModal(true)}>Delete My Account</button>
-                    </div>
+                {/* Not for the master admin (see DeleteAccountModal/route - that account can't self-delete without stranding the app). */}
+                {!isMasterAdmin ? (
+                    <DangerZone t={t} onDelete={() => setShowDeleteModal(true)} />
                 ) : (
-                    <p className="wp-hint" style={{ margin: 0 }}>Account settings are only available on your own dashboard{isMasterAdmin ? ', and the master admin account cannot be deleted' : ''}.</p>
+                    <p className="wp-hint" style={{ margin: 0 }}>The master admin account cannot be deleted.</p>
                 )}
                 </>}
 

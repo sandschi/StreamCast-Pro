@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-// "Preview as" lets the master admin look at the dashboard the way a viewer, a guest mod or a singer sees it, and at
+// "Preview as" lets the master admin look at the dashboard the way a mod, a viewer or a singer sees it, and at
 // the Delete-account dialog with sample data. It only switches what is drawn; no role, permission or row changes.
 //
 // It exists for testing the Beta, so it is limited to the Beta host (and localhost for development). Production
@@ -23,7 +23,7 @@ export function usePreviewAllowed() {
 
 export const PREVIEW_ROLES = {
     viewer: { role: 'viewer', label: 'Viewer' },
-    mod: { role: 'mod', label: 'Guest mod' },
+    mod: { role: 'mod', label: 'Mod' },
     singer: { role: 'singer', label: 'Singer' },
 };
 

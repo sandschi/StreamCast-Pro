@@ -22,8 +22,9 @@ export const NAV = [
 // not listed here, matching the real access rules in dashboard/page.js.
 export const ROLE_TABS = {
     broadcaster: ['chat', 'history', 'users', 'settings', 'api'],
-    mod: ['chat', 'history', 'users'],
-    viewer: ['chat'],
-    singer: ['chat'],
+    // 'settings' for every role: for anyone but a broadcaster it only holds Account (delete your own account).
+    mod: ['chat', 'history', 'users', 'settings'],
+    viewer: ['chat', 'settings'],
+    singer: ['chat', 'settings'],
     waiting: [],
 };

@@ -66,6 +66,8 @@ function DashboardContent() {
     const [userSettings, setUserSettings] = useState({ karafunEnabled: false, karaokeEnabled: false });
     const [privateConfig, setPrivateConfig] = useState({ apiToken: null });
     const [showChangelog, setShowChangelog] = useState(false);
+    // Delete-account dialog opened from the account menu (only offered to people without a Settings tab).
+    const [showOwnDelete, setShowOwnDelete] = useState(false);
     const [suggestionsMuted, setSuggestionsMuted] = useState(false);
     const [settingsSection, setSettingsSection] = useState('overlay');
 
@@ -403,6 +405,7 @@ function DashboardContent() {
             case 'Mute Suggestions': return setSuggestionsMuted(m => !m);
             case 'Full Screen': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
             case 'Changelog': return setShowChangelog(true);
+            case 'Delete Account…': return setShowOwnDelete(true);
             case 'Remote API Reference': return setActiveTab('api');
             // Opened in a new tab rather than navigated to in-place: this
             // dashboard holds a live Twitch chat connection (and any unsaved
@@ -449,7 +452,7 @@ function DashboardContent() {
             <AppHeader channel={chat.channelName || navUser.username} conn={conn} user={navUser}
                 role={showChrome ? (previewOn ? `Preview: ${PREVIEW_ROLES[previewAs].label}` : isMasterAdmin ? 'Master admin' : (userRole || '')) : ''} isMasterAdmin={isMasterAdmin}
                 tab={current} allowed={allowed} onTab={setActiveTab} restricted={!hasVerifiedAccess}
-                guestMod={(!!isModeratorMode && userRole === 'mod') || (previewOn && effRole === 'mod')} effRole={effRole}
+                effRole={effRole}
                 previewEnabled={previewAllowed && isMasterAdmin} previewActive={previewOn} onPreview={onPreview}
                 onAir={chat.activeMessage} karafunEnabled={userSettings?.karafunEnabled} partyId={karaFun.partyId} karaFunConnected={karaFun.connected}
                 onAction={(item) => handleMenuSelect('', item === 'About WidgetPunk' ? 'About StreamCast Pro' : item)} suggestionsMuted={suggestionsMuted} />
@@ -459,7 +462,7 @@ function DashboardContent() {
                     {previewOn && (
                         <div className="wp-msg wp-msg-note" role="status" style={{ margin: `${d.gutter}px ${d.gutter}px 0`, display: 'flex', alignItems: 'center', gap: 12 }}>
                             <span style={{ flex: 1 }}>
-                                <strong>Preview</strong>: you are looking at the dashboard as a {PREVIEW_ROLES[previewAs].label.toLowerCase()}. Your real role is unchanged{effRole === 'singer' ? ', and the requests shown are examples.' : '.'} Sending to the overlay and changing roles are switched off while you preview.
+                                <strong>Preview</strong>: you are looking at the dashboard as a {PREVIEW_ROLES[previewAs].label.toLowerCase()} (a role someone can have on a channel). Your real role is unchanged{effRole === 'singer' ? ', and the requests shown are examples.' : '.'} Sending to the overlay and changing roles are switched off while you preview.
                             </span>
                             <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={() => setPreviewAs(null)}>Exit preview</button>
                         </div>
@@ -487,6 +490,7 @@ function DashboardContent() {
                 </div>
             </div>
             <ChangelogModal open={showChangelog} onClose={() => setShowChangelog(false)} />
+            {!isMasterAdmin && <DeleteAccountModal t={t} open={showOwnDelete} onClose={() => setShowOwnDelete(false)} />}
             {previewAllowed && isMasterAdmin && <DeleteAccountModal t={t} open={previewDelete} preview onClose={() => setPreviewDelete(false)} />}
         </div>
     );

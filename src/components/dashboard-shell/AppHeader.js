@@ -22,8 +22,10 @@ const ACCOUNT_GROUPS = [
     ['Sign Out'],
 ];
 // Master admin on Beta only: the page decides whether these are offered (see lib/previewAs.js).
-const PREVIEW_ITEMS = [['viewer', 'Preview as Viewer'], ['mod', 'Preview as Guest mod'], ['singer', 'Preview as Singer'], ['delete', 'Preview Delete dialog']];
-const RESTRICTED_GROUPS =[['Changelog', 'Terms', 'Privacy', 'About WidgetPunk', 'Cookie preferences'], ['Sign Out']];
+// These are the roles a signed-in person can have on someone else's channel (permissions.role): mod, viewer, singer.
+const PREVIEW_ITEMS = [['mod', 'Preview as Mod'], ['viewer', 'Preview as Viewer'], ['singer', 'Preview as Singer'], ['delete', 'Preview Delete dialog']];
+// Waiting / denied people have no Settings tab, so deleting their own account is offered here.
+const RESTRICTED_GROUPS = [['Changelog', 'Terms', 'Privacy', 'About WidgetPunk', 'Cookie preferences'], ['Delete Account…'], ['Sign Out']];
 
 function Pill({ tone, children }) {
     return <span className={`wp-pill ${tone}`}>{children}</span>;
@@ -58,7 +60,7 @@ function useClickAway(ref, onAway, active) {
 
 export default function AppHeader({
     channel, conn, role, isMasterAdmin, tab, allowed, onTab, user, restricted = false,
-    onAir, karafunEnabled, partyId, karaFunConnected, onAction, suggestionsMuted = false, guestMod = false,
+    onAir, karafunEnabled, partyId, karaFunConnected, onAction, suggestionsMuted = false,
     effRole, previewEnabled = false, previewActive = false, onPreview,
 }) {
     const serviceStatus = useServiceStatus();
@@ -97,16 +99,15 @@ export default function AppHeader({
                 <img src="/brand/widgetpunk-logo-beside.svg" alt="WidgetPunk" style={{ height: 34, width: 'auto', display: 'block' }} />
                 <span style={{ color: '#6a6a6a' }}>|</span>
                 <span style={{ fontSize: 15, color: 'var(--muted)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {channel ? `#${channel}${guestMod ? ' (guest mod)' : ''}` : 'Not connected'}
+                    {channel ? `#${channel}` : 'Not connected'}
                 </span>
                 {isMasterAdmin && roleLabel && <span className="wp-badge g">{roleLabel}</span>}
                 <span style={{ flex: 1 }} />
                 {!restricted && (
                     <>
                         <Pill tone={tw}>{twLabel}</Pill>
-                        {guestMod ? (
-                            <Pill tone="m">{channel ? `Mod at #${channel}` : 'Guest mod'}</Pill>
-                        ) : (effRole ? effRole === 'broadcaster' : role !== 'viewer') && (
+                        {/* KaraFun and overlay state belong to the channel owner; other roles only see the Twitch connection. */}
+                        {(effRole ? effRole === 'broadcaster' : role !== 'viewer') && (
                             <>
                                 <Pill tone={kf.tone}>{kf.label}</Pill>
                                 <Pill tone={onAir ? 'm' : ''}>{onAir ? 'Overlay visible' : 'Overlay hidden'}</Pill>
