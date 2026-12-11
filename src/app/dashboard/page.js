@@ -8,14 +8,9 @@ import { supabase } from '@/lib/supabase';
 import { mapSettingsRowToFlat, buildSettingsUpdate } from '@/lib/settingsMapping';
 import { computeExpiresAt } from '@/lib/activeMessage';
 
-import { TREATMENTS } from '@/components/dashboard-shell/treatments';
+import { WP } from '@/components/dashboard-shell/treatments';
 import { NAV, ROLE_TABS } from '@/components/dashboard-shell/nav';
-import TitleBar from '@/components/dashboard-shell/TitleBar';
-import MenuBar from '@/components/dashboard-shell/MenuBar';
-import NavTabStrip from '@/components/dashboard-shell/NavTabStrip';
-import NavRail from '@/components/dashboard-shell/NavRail';
-import NavList from '@/components/dashboard-shell/NavList';
-import StatusBar from '@/components/dashboard-shell/StatusBar';
+import AppHeader from '@/components/dashboard-shell/AppHeader';
 import AlertBar from '@/components/dashboard-shell/AlertBar';
 import LoginWindow from '@/components/dashboard-shell/LoginWindow';
 import ReviewWindow from '@/components/dashboard-shell/ReviewWindow';
@@ -316,18 +311,9 @@ function DashboardContent() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [allowed]);
 
-    const treatment = userSettings?.dashboardTreatment || 'carbon';
-    const t = TREATMENTS[treatment] || TREATMENTS.carbon;
-    const navVariant = userSettings?.dashboardNav || 'tabs';
-    const density = userSettings?.dashboardDensity || 'compact';
-    const compact = density === 'compact';
-    const menubar = userSettings?.dashboardMenubar !== false;
-    const statusbar = userSettings?.dashboardStatusbar !== false;
-    const d = {
-        compact, title: 38, menu: menubar ? 29 : 0, tabs: 34, status: statusbar ? 25 : 0,
-        rail: compact ? 46 : 52, list: compact ? 178 : 202, toolbar: compact ? 29 : 34, row: compact ? 28 : 34,
-        pad: compact ? 12 : 16, gap: compact ? 12 : 16, gutter: compact ? 8 : 12, inspector: compact ? 250 : 290,
-    };
+    // One look (WidgetPunk): the four selectable dashboard looks, density, menu bar and status bar are gone.
+    const t = WP;
+    const d = { compact: false, toolbar: 44, row: 34, pad: 16, gap: 14, gutter: 16, inspector: 340 };
 
     const conn = chat.connectionStatus === 'connected' ? 'connected' : chat.connectionStatus === 'connecting' ? 'reconnecting' : 'disconnected';
 
@@ -430,7 +416,7 @@ function DashboardContent() {
     }
 
     if (!user) {
-        return <LoginWindow t={TREATMENTS.carbon} onLogin={loginWithTwitch} />;
+        return <LoginWindow onLogin={loginWithTwitch} />;
     }
 
     const current = allowed.includes(activeTab) ? activeTab : (allowed[0] || activeTab);
@@ -452,15 +438,13 @@ function DashboardContent() {
     }
 
     return (
-        <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: t.app, color: t.text, fontFamily: 'var(--font-sans)', overflow: 'hidden' }}>
-            <TitleBar t={t} d={d} conn={conn} channel={chat.channelName || navUser.username || 'Not connected'}
+        <div className="wp-app" style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <AppHeader channel={chat.channelName || navUser.username} conn={conn} user={navUser}
                 role={showChrome ? (isMasterAdmin ? 'Master admin' : (userRole || '')) : ''} isMasterAdmin={isMasterAdmin}
-                onVersionClick={() => setShowChangelog(true)} />
-            {menubar && <MenuBar t={t} d={d} onSelect={handleMenuSelect} restricted={!hasVerifiedAccess} />}
-            {navVariant === 'tabs' && <NavTabStrip t={t} d={d} tab={current} set={setActiveTab} allowed={allowed} />}
+                tab={current} allowed={allowed} onTab={setActiveTab} restricted={!hasVerifiedAccess}
+                onAir={chat.activeMessage} karafunEnabled={userSettings?.karafunEnabled} partyId={karaFun.partyId} karaFunConnected={karaFun.connected}
+                onAction={(item) => handleMenuSelect('', item === 'About WidgetPunk' ? 'About StreamCast Pro' : item)} suggestionsMuted={suggestionsMuted} />
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-                {navVariant === 'rail' && <NavRail t={t} d={d} tab={current} set={setActiveTab} allowed={allowed} onSignOut={logout} />}
-                {navVariant === 'list' && <NavList t={t} d={d} tab={current} set={setActiveTab} allowed={allowed} role={isMasterAdmin ? 'Master admin' : (userRole || '')} user={navUser} />}
                 <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     {showChrome && current === 'settings' && (
                         <div style={{ flex: 'none', display: 'flex', alignItems: 'center', padding: `0 ${d.pad}px`, height: compact ? 34 : 40, borderBottom: `1px solid ${t.hair}` }}>
@@ -490,16 +474,6 @@ function DashboardContent() {
                     </div>
                 </div>
             </div>
-            {statusbar && (
-                <StatusBar
-                    t={t} d={d} tab={current} allowed={allowed} onAir={chat.activeMessage} conn={conn}
-                    role={isMasterAdmin ? 'broadcaster' : (userRole || 'waiting')}
-                    queueDepth={chat.suggestions?.length || 0} partyId={karaFun.partyId}
-                    karafunEnabled={userSettings?.karafunEnabled}
-                    karaFunConnected={karaFun.connected}
-                    blocked={isVerifying || !!gate}
-                />
-            )}
             <ChangelogModal open={showChangelog} onClose={() => setShowChangelog(false)} />
         </div>
     );
