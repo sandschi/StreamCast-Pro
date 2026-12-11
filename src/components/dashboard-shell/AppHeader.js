@@ -106,7 +106,7 @@ export default function AppHeader({
                         <Pill tone={tw}>{twLabel}</Pill>
                         {guestMod ? (
                             <Pill tone="m">{channel ? `Mod at #${channel}` : 'Guest mod'}</Pill>
-                        ) : (effRole || role) !== 'viewer' && (
+                        ) : (effRole ? effRole === 'broadcaster' : role !== 'viewer') && (
                             <>
                                 <Pill tone={kf.tone}>{kf.label}</Pill>
                                 <Pill tone={onAir ? 'm' : ''}>{onAir ? 'Overlay visible' : 'Overlay hidden'}</Pill>

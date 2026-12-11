@@ -10,8 +10,10 @@ import { formatTimestamp } from '@/lib/utils';
 
 const HEAD = { display: 'flex', alignItems: 'center', gap: 12, height: 32, padding: '0 16px', fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', color: '#6a6a6a', borderBottom: '1px solid #2c2c2c' };
 
-export default function HistoryPane({ t, d, targetUid, userRole }) {
-    const { history, activeMessage, hideOverlay, resendToScreen, clearHistory } = useHistoryData({ targetUid, userRole });
+export default function HistoryPane({ t, d, targetUid, userRole, preview = false }) {
+    const real = useHistoryData({ targetUid, userRole });
+    // While the master admin previews another role (lib/previewAs.js), nothing here may touch the overlay or the history.
+    const { history, activeMessage, hideOverlay, resendToScreen, clearHistory } = preview ? { ...real, hideOverlay: () => { }, resendToScreen: () => { }, clearHistory: () => { } } : real;
     const canModerate = userRole === 'broadcaster' || userRole === 'mod';
     const icon = <HistoryIcon size={18} strokeWidth={1.8} aria-hidden="true" />;
 

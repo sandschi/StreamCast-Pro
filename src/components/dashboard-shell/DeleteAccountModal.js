@@ -70,7 +70,7 @@ export default function DeleteAccountModal({ t, open, onClose, preview = false }
                             Your Twitch access is revoked and all your data (settings, history, roles) is deleted. This cannot be undone. There is no backup to restore from.
                         </p>
                         <p style={{ fontSize: 13, color: t.dim, margin: '0 0 6px' }}>Specifically, right now:</p>
-                        <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <ul style={{ margin: 0, paddingLeft: 18, listStyle: 'disc', display: 'flex', flexDirection: 'column', gap: 6 }}>
                             {[
                                 'Your account and stored access token are deleted immediately, and we tell Twitch to revoke this app’s authorization on your account too — it won’t just quietly reconnect if you sign in again.',
                                 'Your overlay settings, chat message history, and KaraFun queue/request data are permanently erased.',

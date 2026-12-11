@@ -28,6 +28,7 @@ import { usePreviewAllowed, PREVIEW_ROLES } from '@/lib/previewAs';
 import { useChatData } from '@/hooks/useChatData';
 import { useKaraFunData } from '@/hooks/useKaraFunData';
 
+const OVERLAY_WRITES = new Set(['Show Last Message', 'Show Permanently  ∞', 'Hide Overlay', 'Send Test Message', 'Approve All Suggestions']);
 const PANES = { history: HistoryPane, users: UsersPane, karafun: KaraFunPane, karaoke: KaraokePane, settings: SettingsPane, api: ApiPane, broadcasters: BroadcastersPane };
 
 function VerifyingBlock({ t }) {
@@ -381,6 +382,8 @@ function DashboardContent() {
     };
 
     const handleMenuSelect = (menu, item) => {
+        // Same rule as chatUi above: no menu entry may put anything on the overlay while previewing a lesser role.
+        if (previewOn && effRole !== 'broadcaster' && OVERLAY_WRITES.has(item)) return;
         switch (item) {
             case 'Copy Overlay URL': return copyToClipboard('overlay');
             case 'Copy Moderator Link': return copyToClipboard('mod');
@@ -456,7 +459,7 @@ function DashboardContent() {
                     {previewOn && (
                         <div className="wp-msg wp-msg-note" role="status" style={{ margin: `${d.gutter}px ${d.gutter}px 0`, display: 'flex', alignItems: 'center', gap: 12 }}>
                             <span style={{ flex: 1 }}>
-                                <strong>Preview</strong>: you are looking at the dashboard as a {PREVIEW_ROLES[previewAs].label.toLowerCase()}. Your real role is unchanged{effRole === 'singer' ? ', and the requests shown are examples.' : '.'} Sending to the overlay is switched off while you preview.
+                                <strong>Preview</strong>: you are looking at the dashboard as a {PREVIEW_ROLES[previewAs].label.toLowerCase()}. Your real role is unchanged{effRole === 'singer' ? ', and the requests shown are examples.' : '.'} Sending to the overlay and changing roles are switched off while you preview.
                             </span>
                             <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={() => setPreviewAs(null)}>Exit preview</button>
                         </div>

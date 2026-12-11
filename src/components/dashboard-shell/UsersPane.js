@@ -11,9 +11,11 @@ const TONE = { mod: '#07fc03', viewer: '#6bb8ff', singer: '#b48cff', denied: '#f
 const ROLES = ['mod', 'viewer', 'singer', 'denied'];
 const HEAD = { display: 'flex', alignItems: 'center', gap: 12, height: 32, padding: '0 16px', fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', color: '#6a6a6a', borderBottom: '1px solid #2c2c2c' };
 
-export default function UsersPane({ t, d, targetUid }) {
+export default function UsersPane({ t, d, targetUid, preview = false }) {
     const { user } = useAuth();
-    const { effectiveUid, userList, setRole, removePermission } = useUsersData({ targetUid, user });
+    const real = useUsersData({ targetUid, user });
+    // While the master admin previews another role (lib/previewAs.js), roles can't be changed or removed from here.
+    const { effectiveUid, userList, setRole, removePermission } = preview ? { ...real, setRole: () => { }, removePermission: () => { } } : real;
     const icon = <UsersIcon size={18} strokeWidth={1.8} aria-hidden="true" />;
 
     const copy = () => { if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(`${window.location.origin}/dashboard?host=${effectiveUid}`).catch(() => { }); };
