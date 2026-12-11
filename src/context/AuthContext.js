@@ -80,7 +80,7 @@ export function AuthProvider({ children }) {
                 // needed. twitch_username is only ever included for a brand
                 // new row; RLS's enforce_users_update trigger locks it (and
                 // status) from a non-admin's later updates, matching
-                // firestore.rules' old lock.
+                // the old Firestore rules' lock.
                 const upsertData = {
                     id: currentUser.id,
                     twitch_id: currentUser.user_metadata?.provider_id || currentUser.user_metadata?.sub,

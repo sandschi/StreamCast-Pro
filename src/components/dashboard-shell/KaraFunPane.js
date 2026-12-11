@@ -258,7 +258,7 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
                     it's the switch that turns that whole section on, so it
                     can't itself disappear once it's off. Lives here (not
                     Settings) since it's a mod action, not overlay appearance.
-                    Broadcaster/master-admin only: firestore.rules only lets a
+                    Broadcaster/master-admin only: the settings RLS policy only lets a
                     mod update karaokeRotationOrder on settings/config, not
                     karaokeEnabled/karaokeRequestsOpen, so an invited mod
                     seeing these toggles would just get permission-denied on
@@ -354,7 +354,7 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
                             210px (see Overlay visibility below, same reasoning in
                             its own comment). Auto-sort sits alongside Party ID/Save
                             at comfortable widths and drops to its own line once it
-                            can't fit. Broadcaster/master-admin only - firestore.rules
+                            can't fit. Broadcaster/master-admin only - the settings RLS policy
                             only lets the owner write karafunAutoSortEnabled (same
                             owner-only default the Karaoke Access toggles above rely
                             on), so a mod would just get permission-denied. */}
