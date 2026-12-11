@@ -338,3 +338,12 @@ select.wp-input {
 @media (prefers-reduced-motion: reduce) {
   .wp-btn::before, .wp-btn-ghost::before, .wp-btn-danger::before { transition: none; }
 }
+
+/* Toggle switches inside the dashboard: board look (44x24 track, slanted square thumb). Overrides the global .toggle-switch. */
+.wp-app .toggle-switch { width: 44px; height: 24px; border-radius: 12px; border: 1px solid var(--border-strong); box-sizing: border-box; flex: none; }
+.wp-app .toggle-switch[data-state="unchecked"] { background: #2c2c2c; border-color: var(--border-strong); }
+.wp-app .toggle-switch[data-state="checked"] { background: #0d3a12; border-color: var(--brand); }
+.wp-app .toggle-switch .toggle-thumb { width: 16px; height: 16px; border-radius: 3px; transform: skewX(-7deg); box-shadow: none; }
+.wp-app .toggle-switch[data-state="unchecked"] .toggle-thumb { background: var(--muted); translate: 3px -50%; }
+.wp-app .toggle-switch[data-state="checked"] .toggle-thumb { background: var(--brand); translate: 23px -50%; box-shadow: none; }
+.wp-app .toggle-switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

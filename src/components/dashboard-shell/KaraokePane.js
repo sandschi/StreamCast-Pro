@@ -17,7 +17,7 @@ import ToggleSwitch from '@/components/ui/ToggleSwitch';
 import RangeSlider from '@/components/ui/RangeSlider';
 import Avatar from '@/components/ui/Avatar';
 
-const row = (t) => ({ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderBottom: `1px solid ${t.hair}` });
+const row = () => ({ display: 'flex', alignItems: 'center', gap: 10, minHeight: 48, padding: '6px 16px', borderBottom: '1px solid #232323' });
 const btnRow = { display: 'flex', gap: 6, flex: 'none' };
 
 function SongRow({ t, song, canSelfAdd, canRequest, isMod, onlineSingers, rotationMembers, onSelfAdd, onRequest, onAddForOther }) {
