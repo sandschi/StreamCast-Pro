@@ -86,7 +86,8 @@ export default function KaraokePane({ t, d, targetUid, userRole, user, userSetti
     const data = preview
         ? {
             ...realData,
-            requests: previewKaraokeRequests(user?.id),
+            // Examples only for the singer view; a viewer or mod preview shows no invented requests.
+            requests: userRole === 'singer' ? previewKaraokeRequests(user?.id) : [],
             permissions: { ...realData.permissions, [user?.id]: { ...realData.permissions[user?.id], participating: true } },
             nameFor: (id) => ({ 'preview-d': 'kaffeekanne', 'preview-e': 'Lumi' }[id] || realData.nameFor(id)),
             submitRequest: noop, acceptRequest: noop, declineAsTarget: noop, selfAdd: noop, inviteDuet: noop, respondToDuetInvite: noop,
