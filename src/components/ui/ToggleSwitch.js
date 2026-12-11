@@ -1,7 +1,5 @@
 'use client';
 
-import { bevel } from '@/components/dashboard-shell/treatments';
-
 // Optional `t` (treatment object) switches the label/description card from the
 // fixed Tailwind dark theme to the dashboard-shell's treatment-aware styling.
 // The switch pill itself is unaffected — it already uses the same green accent
@@ -25,10 +23,10 @@ export default function ToggleSwitch({ checked = false, onChange, label, descrip
 
     if (t) {
         return (
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, padding: 12, background: t.inset, border: `1px solid ${t.hair}`, ...bevel(t) }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, fontWeight: 700, color: t.text }}>{label}</span>
-                    {description && <span style={{ fontFamily: 'var(--font-sans)', fontSize: 11, color: t.faint, fontStyle: 'italic' }}>{description}</span>}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, padding: '10px 0', borderBottom: '1px solid #232323' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                    <span style={{ fontSize: 15, fontWeight: 600, color: t.text }}>{label}</span>
+                    {description && <span style={{ fontSize: 13, color: t.dim }}>{description}</span>}
                 </div>
                 {sw}
             </div>
