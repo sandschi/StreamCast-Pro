@@ -189,10 +189,28 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
     // design doc §9), not a component-side effect anymore. This component no
     // longer holds any of that logic, dead or otherwise.
 
+    // Karaoke mode (Settings > Sound and media) is the master switch; this tab normally isn't even shown without it.
+    if (!userSettings?.karaokeEnabled) {
+        return (
+            <Pane t={t} d={d} icon={<Music size={18} strokeWidth={1.8} />} title="Song Queue">
+                <EmptyState size="lg" icon={<Music size={26} strokeWidth={1.8} />} title="Karaoke mode is off" hint="Switch it on in Settings, tab Sound and media. While it is off, nothing connects to KaraFun." />
+            </Pane>
+        );
+    }
+
+    const isOwner = userRole === 'broadcaster' || isMasterAdmin;
+    // The actual on/off switch of the KaraFun connection lives here, in the KaraFun tab.
     if (!userSettings?.karafunEnabled) {
         return (
             <Pane t={t} d={d} icon={<Music size={18} strokeWidth={1.8} />} title="Song Queue">
-                <EmptyState size="lg" icon={<Music size={26} strokeWidth={1.8} />} title="KaraFun is disabled" hint="Enable it in Settings, tab Sound and media, to track your party queue." />
+                <EmptyState size="lg" icon={<Music size={26} strokeWidth={1.8} />} title="KaraFun is off"
+                    hint={isOwner ? 'Switch the KaraFun connection on to track your party queue. Nothing contacts KaraFun while it is off.' : 'The broadcaster has not switched the KaraFun connection on.'} />
+                {isOwner && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: d.gap, padding: '0 16px 24px', maxWidth: 520, alignSelf: 'center', width: '100%' }}>
+                        <ToggleSwitch t={t} checked={false} onChange={v => handleToggleSetting('karafunEnabled', v)} label="KaraFun connection" description="Connects your KaraFun party to the queue, the overlay and the Karaoke tab. Needs a Party ID." />
+                        <ToggleSwitch t={t} checked={userSettings?.karaokeRequestsOpen !== false} onChange={v => handleToggleSetting('karaokeRequestsOpen', v)} label="Public Song Requests" description="Let viewers submit requests. Off to self-add only." />
+                    </div>
+                )}
             </Pane>
         );
     }
@@ -298,13 +316,11 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
                         <Pane t={t} d={d} icon={<Mic size={13} />} title="Karaoke Access">
                             <div style={{ display: 'flex', gap: d.gap }}>
                                 <div style={{ flex: 1 }}>
-                                    <ToggleSwitch t={t} checked={!!userSettings?.karaokeEnabled} onChange={v => handleToggleSetting('karaokeEnabled', v)} label="Karaoke Mode" description="Opens the Karaoke tab and connects to KaraFun." />
+                                    <ToggleSwitch t={t} checked={true} onChange={v => handleToggleSetting('karafunEnabled', v)} label="KaraFun connection" description="Switch off to stop all contact with KaraFun. Karaoke mode itself is in Settings." />
                                 </div>
-                                {userSettings?.karaokeEnabled && (
-                                    <div style={{ flex: 1 }}>
-                                        <ToggleSwitch t={t} checked={userSettings?.karaokeRequestsOpen !== false} onChange={v => handleToggleSetting('karaokeRequestsOpen', v)} label="Public Song Requests" description="Let viewers submit requests. Off to self-add only." />
-                                    </div>
-                                )}
+                                <div style={{ flex: 1 }}>
+                                    <ToggleSwitch t={t} checked={userSettings?.karaokeRequestsOpen !== false} onChange={v => handleToggleSetting('karaokeRequestsOpen', v)} label="Public Song Requests" description="Let viewers submit requests. Off to self-add only." />
+                                </div>
                             </div>
                         </Pane>
                     </div>

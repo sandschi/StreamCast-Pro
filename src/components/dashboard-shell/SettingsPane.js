@@ -202,7 +202,7 @@ export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMaste
                             onMouseUp={() => { const audio = new Audio(SOUNDS[settings.soundType || 'pop']); audio.volume = settings.soundVolume ?? 0.5; audio.play().catch(() => { }); }} />
                     </div>
                 )}
-                <ToggleSwitch t={t} checked={settings.karafunEnabled} onChange={v => updateAppearanceSetting('karafunEnabled', v)} label="Enable KaraFun" description="Show song queue and current song in the sidebar. Takes effect immediately — the KaraFun tab appears or disappears as soon as you toggle this." />
+                <ToggleSwitch t={t} checked={!!settings.karaokeEnabled} onChange={v => updateAppearanceSetting('karaokeEnabled', v)} label="Karaoke mode" description="Shows the Karaoke and KaraFun tabs. While this is off, nothing connects to KaraFun. The KaraFun connection itself is switched on in the KaraFun tab." />
                 </>}
             </Pane>
 

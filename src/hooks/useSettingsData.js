@@ -47,6 +47,7 @@ export function useSettingsData({ targetUid, isModeratorMode }) {
         soundEnabled: false,
         soundType: 'pop',
         soundVolume: 0.5,
+        karaokeEnabled: false,
         karafunEnabled: false,
         karafunPartyId: '',
         ...APPEARANCE_DEFAULTS,

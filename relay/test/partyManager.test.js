@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { PartyManager, closeReason, IDLE_CLOSE_MS } = require('../src/partyManager');
+const { PartyManager, closeReason, karafunWanted, IDLE_CLOSE_MS } = require('../src/partyManager');
 
 test('closeReason decisions', () => {
     const now = 1_000_000_000;
@@ -90,4 +90,13 @@ test('tick: an active broadcaster is left alone and its presence refreshed', asy
     await m.tick();
     assert.equal(m.connections.size, 1);
     assert.ok(m.connections.get('user-1').lastPresenceAt > 1);
+});
+
+test('karafunWanted: all three conditions are required', () => {
+    const on = { karaoke_enabled: true, karafun_enabled: true, karafun_party_id: '1' };
+    assert.equal(karafunWanted(on), true);
+    assert.equal(karafunWanted({ ...on, karaoke_enabled: false }), false);
+    assert.equal(karafunWanted({ ...on, karafun_enabled: false }), false);
+    assert.equal(karafunWanted({ ...on, karafun_party_id: '' }), false);
+    assert.equal(karafunWanted(null), false);
 });

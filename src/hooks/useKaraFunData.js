@@ -106,7 +106,8 @@ export function useKaraFunData({ targetUid, userSettings }) {
     };
 
     useEffect(() => {
-        if (!targetUid || !userSettings?.karafunEnabled || !supabase) {
+        // Karaoke mode is the master switch, the KaraFun connection switch sits below it.
+        if (!targetUid || !userSettings?.karaokeEnabled || !userSettings?.karafunEnabled || !supabase) {
             setQueueData(null);
             setConnected(false);
             setLinkState(null);
@@ -138,7 +139,7 @@ export function useKaraFunData({ targetUid, userSettings }) {
             .subscribe();
 
         return () => supabase.removeChannel(channel);
-    }, [targetUid, userSettings?.karafunEnabled]);
+    }, [targetUid, userSettings?.karaokeEnabled, userSettings?.karafunEnabled]);
 
     // Every one of these used to be a raw, unauthenticated emit straight to
     // KaraFun's real socket (see git history / issue #29's own description

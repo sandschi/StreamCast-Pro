@@ -79,16 +79,16 @@ test('requestTick is debounced into one sweep', (t) => {
 test('settings changes: only tracked users or KaraFun-enabled users trigger a sweep', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const { m, settings, ticks } = managerWithChannel();
-    settings({ new: { user_id: 'a', karafun_enabled: false } });
+    settings({ new: { user_id: 'a', karaoke_enabled: true, karafun_enabled: false } });
     t.mock.timers.tick(1000);
     assert.equal(ticks(), 0, 'unrelated appearance edit');
 
-    settings({ new: { user_id: 'a', karafun_enabled: true, karafun_party_id: '1' } });
+    settings({ new: { user_id: 'a', karaoke_enabled: true, karafun_enabled: true, karafun_party_id: '1' } });
     t.mock.timers.tick(1000);
     assert.equal(ticks(), 1, 'KaraFun switched on / party ID changed');
 
     m.connections.set('b', {});
-    settings({ new: { user_id: 'b', karafun_enabled: false } });
+    settings({ new: { user_id: 'b', karaoke_enabled: false, karafun_enabled: true } });
     t.mock.timers.tick(1000);
     assert.equal(ticks(), 2, 'tracked user switched KaraFun off');
 });
@@ -96,19 +96,19 @@ test('settings changes: only tracked users or KaraFun-enabled users trigger a sw
 test('presence: only the first heartbeat after a quiet spell triggers a sweep', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10_000_000 });
     const { online, ticks } = managerWithChannel();
-    online({ new: { user_id: 'a' } });
+    online({ new: { user_id: 'a', viewer_id: 'a' } });
     t.mock.timers.tick(1000);
     assert.equal(ticks(), 1, 'dashboard just opened');
 
     for (let i = 0; i < 4; i++) {
         t.mock.timers.tick(30_000);
-        online({ new: { user_id: 'a' } });
+        online({ new: { user_id: 'a', viewer_id: 'a' } });
     }
     t.mock.timers.tick(1000);
     assert.equal(ticks(), 1, 'regular 30 s heartbeats do nothing');
 
     t.mock.timers.tick(120_000);
-    online({ new: { user_id: 'a' } });
+    online({ new: { user_id: 'a', viewer_id: 'a' } });
     t.mock.timers.tick(1000);
     assert.equal(ticks(), 2, 'back after a gap');
 });
@@ -128,4 +128,58 @@ test('a sweep requested while one is running runs right after it', async (t) => 
     t.mock.timers.tick(0);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(ticks, 2, 'ran once the first one finished');
+});
+
+test('settings: KaraFun on but Karaoke mode off does not trigger a sweep for an untracked user', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { settings, ticks } = managerWithChannel();
+    settings({ new: { user_id: 'z', karaoke_enabled: false, karafun_enabled: true, karafun_party_id: '1' } });
+    t.mock.timers.tick(1000);
+    assert.equal(ticks(), 0);
+});
+
+test('presence of a mod or viewer on the channel is ignored', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10_000_000 });
+    const { online, ticks } = managerWithChannel();
+    online({ new: { user_id: 'owner', viewer_id: 'some-mod' } });
+    t.mock.timers.tick(1000);
+    assert.equal(ticks(), 0);
+});
+
+// ---- who counts as "active" ------------------------------------------------
+
+function discovery({ online, settings }) {
+    const supabaseAdmin = {
+        from: (table) => {
+            if (table === 'online') return { select: () => ({ gt: async () => ({ data: online, error: null }) }) };
+            return { select: () => ({ eq: (col, uid) => ({ maybeSingle: async () => ({ data: settings[uid] || null }) }) }) };
+        },
+    };
+    return new PartyManager({ supabaseAdmin });
+}
+
+const ON = { karaoke_enabled: true, karafun_enabled: true, karafun_party_id: '240192' };
+
+test('active broadcasters: only the broadcaster\'s own heartbeat counts', async () => {
+    const m = discovery({ online: [{ user_id: 'owner', viewer_id: 'a-mod' }, { user_id: 'owner', viewer_id: 'a-viewer' }], settings: { owner: ON } });
+    assert.equal((await m._findActiveBroadcasters()).size, 0, 'mods/viewers alone do not make the channel active');
+
+    const m2 = discovery({ online: [{ user_id: 'owner', viewer_id: 'a-mod' }, { user_id: 'owner', viewer_id: 'owner' }], settings: { owner: ON } });
+    const active = await m2._findActiveBroadcasters();
+    assert.deepEqual([...active.keys()], ['owner']);
+});
+
+test('active broadcasters: Karaoke mode, KaraFun and a party ID are all required', async () => {
+    const online = [{ user_id: 'owner', viewer_id: 'owner' }];
+    for (const [name, row] of [
+        ['karaoke off', { ...ON, karaoke_enabled: false }],
+        ['karafun off', { ...ON, karafun_enabled: false }],
+        ['no party id', { ...ON, karafun_party_id: null }],
+        ['no settings row', null],
+    ]) {
+        const m = discovery({ online, settings: { owner: row } });
+        assert.equal((await m._findActiveBroadcasters()).size, 0, name);
+    }
+    const m = discovery({ online, settings: { owner: ON } });
+    assert.equal((await m._findActiveBroadcasters()).size, 1);
 });

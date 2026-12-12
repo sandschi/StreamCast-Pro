@@ -14,10 +14,11 @@ export const NAV = [
 ];
 
 // Which tabs each role can reach. 'waiting' sees no dashboard at all.
-// 'karafun' (needs karafunEnabled, broadcaster/mod/admin;
-// this is also where karaoke request oversight, the staging queue, rotation
-// order, and playback controls live, gated separately on karaokeEnabled
-// inside the pane itself), 'karaoke' (needs karaokeEnabled, every role) and
+// 'karafun' (needs karaokeEnabled - the master "Karaoke mode" switch in Settings -
+// and broadcaster/mod/admin; the KaraFun connection itself (karafunEnabled) is
+// switched on inside this tab. This is also where karaoke request oversight,
+// rotation order, and playback controls live), 'karaoke' (needs karaokeEnabled,
+// every role) and
 // 'broadcasters' (master admin only) are conditionally appended by the page,
 // not listed here, matching the real access rules in dashboard/page.js.
 export const ROLE_TABS = {

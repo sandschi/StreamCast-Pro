@@ -21,13 +21,20 @@ const PRESENCE_STALE_MS = 90_000;
 // minutes; the margin only bridges a missed heartbeat or two.
 const IDLE_CLOSE_MS = 2 * 60_000;
 
+// KaraFun is only wanted when the broadcaster has Karaoke mode ON (the master
+// switch in Settings that shows the Karaoke/KaraFun tabs at all), the KaraFun
+// connection switched on in the KaraFun tab, and a party ID saved.
+function karafunWanted(settingsRow) {
+    return !!(settingsRow?.karaoke_enabled && settingsRow?.karafun_enabled && settingsRow?.karafun_party_id);
+}
+
 // Decides whether a tracked connection whose broadcaster is no longer in the
 // "active" set (fresh presence + KaraFun enabled + party ID) must be closed.
 // `configured` is true/false when the settings were read successfully and
 // null when that read failed - a failed read must never close a live party.
 // Returns the reason, or null to keep the connection.
 function closeReason({ configured, live, now, lastPresenceAt }) {
-    if (configured === false) return 'KaraFun disabled or no party ID';
+    if (configured === false) return 'Karaoke mode or KaraFun off, or no party ID';
     // Nothing worth keeping alive: the party isn't live (still retrying, or
     // already given up), so stop as soon as nobody is around any more.
     if (!live) return 'party not live and no presence';
@@ -89,14 +96,16 @@ class PartyManager {
                 // Tracked users (enabled/party ID may have changed or been
                 // cleared) and users with KaraFun on; everyone else's
                 // appearance edits are not our business.
-                if (row && (this.connections.has(row.user_id) || row.karafun_enabled)) this.requestTick();
+                if (row && (this.connections.has(row.user_id) || (row.karaoke_enabled && row.karafun_enabled))) this.requestTick();
             })
             // Presence heartbeats arrive every 30 s per open dashboard. Only the
             // first one after a quiet spell (a dashboard was just opened) for a
             // channel we don't serve yet is worth an early sweep.
             .on('postgres_changes', { event: '*', schema: 'public', table: 'online' }, (payload) => {
                 const row = payload.new;
-                if (!row?.user_id) return;
+                // Only the broadcaster's own dashboard counts (see
+                // _findActiveBroadcasters), not mods or viewers of the channel.
+                if (!row?.user_id || row.viewer_id !== row.user_id) return;
                 const now = Date.now();
                 const previous = this._presenceSeen.get(row.user_id) || 0;
                 this._presenceSeen.set(row.user_id, now);
@@ -219,9 +228,9 @@ class PartyManager {
 
     // true/false once the settings row was read, null if the read failed.
     async _isKaraFunConfigured(userId) {
-        const { data, error } = await this.supabaseAdmin.from('settings').select('karafun_enabled, karafun_party_id').eq('user_id', userId).maybeSingle();
+        const { data, error } = await this.supabaseAdmin.from('settings').select('karaoke_enabled, karafun_enabled, karafun_party_id').eq('user_id', userId).maybeSingle();
         if (error) return null;
-        return !!(data?.karafun_enabled && data?.karafun_party_id);
+        return karafunWanted(data);
     }
 
     // Broadcasters with a fresh presence heartbeat in public.online (written
@@ -232,13 +241,16 @@ class PartyManager {
     // collectionGroup-style workaround needed - see migration plan §5.
     async _findActiveBroadcasters() {
         const cutoff = new Date(Date.now() - PRESENCE_STALE_MS).toISOString();
-        const { data, error } = await this.supabaseAdmin.from('online').select('user_id').gt('last_seen', cutoff);
+        const { data, error } = await this.supabaseAdmin.from('online').select('user_id, viewer_id').gt('last_seen', cutoff);
         if (error) {
             console.error('[partyManager] failed to query active presence:', error.message);
             return null;
         }
 
-        const candidateUserIds = new Set((data || []).map((row) => row.user_id));
+        // Only the broadcaster's OWN heartbeat counts (viewer_id = user_id). A
+        // mod or viewer with the channel's dashboard open must not keep the
+        // relay knocking on KaraFun for a broadcaster who isn't there.
+        const candidateUserIds = new Set((data || []).filter((row) => row.viewer_id === row.user_id).map((row) => row.user_id));
 
         const active = new Map();
         await Promise.all([...candidateUserIds].map(async (userId) => {
@@ -259,8 +271,8 @@ class PartyManager {
     // public-by-design, and the real fix for issue #29 was routing
     // mutations through this relay's command queue, not hiding the ID.
     async _getKaraFunConfig(userId) {
-        const { data } = await this.supabaseAdmin.from('settings').select('karafun_enabled, karafun_party_id').eq('user_id', userId).maybeSingle();
-        if (data?.karafun_enabled && data?.karafun_party_id) {
+        const { data } = await this.supabaseAdmin.from('settings').select('karaoke_enabled, karafun_enabled, karafun_party_id').eq('user_id', userId).maybeSingle();
+        if (karafunWanted(data)) {
             return { partyId: data.karafun_party_id };
         }
         return null;
@@ -353,4 +365,4 @@ class PartyManager {
     }
 }
 
-module.exports = { PartyManager, closeReason, IDLE_CLOSE_MS };
+module.exports = { PartyManager, closeReason, karafunWanted, IDLE_CLOSE_MS };

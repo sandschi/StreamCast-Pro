@@ -293,13 +293,15 @@ function DashboardContent() {
         // the staging queue, rotation order, and playback controls (gated
         // separately on karaokeEnabled inside the pane) - open to mod here
         // too, not just broadcaster, since those are real mod actions.
-        if ((effRole === 'broadcaster' || effRole === 'mod' || effAdmin) && userSettings?.karafunEnabled) extra.push('karafun');
+        // Karaoke mode (Settings) is the master switch: off = no Karaoke or KaraFun tab at all. The KaraFun connection
+        // itself (karafunEnabled) is switched on inside the KaraFun tab, so the tab has to exist without it.
+        if ((effRole === 'broadcaster' || effRole === 'mod' || effAdmin) && userSettings?.karaokeEnabled) extra.push('karafun');
         // Open to every role (unlike 'karafun', which is broadcaster/mod-only
         // settings) - viewers and singers are exactly who this tab is for.
         if (userSettings?.karaokeEnabled) extra.push('karaoke');
         if (effAdmin) extra.push('broadcasters');
         return NAV.map(n => n.id).filter(id => base.includes(id) || extra.includes(id));
-    }, [hasVerifiedAccess, effRole, effAdmin, userSettings?.karafunEnabled, userSettings?.karaokeEnabled]);
+    }, [hasVerifiedAccess, effRole, effAdmin, userSettings?.karaokeEnabled]);
 
     // While previewing a lesser role, anything that would write to the overlay is switched off, so a preview click
     // can never show a message on stream.
@@ -456,7 +458,7 @@ function DashboardContent() {
                 tab={current} allowed={allowed} onTab={setActiveTab} restricted={!hasVerifiedAccess}
                 effRole={effRole}
                 previewEnabled={previewAllowed && isMasterAdmin} previewActive={previewOn} onPreview={onPreview}
-                onAir={chat.activeMessage} karafunEnabled={userSettings?.karafunEnabled} partyId={karaFun.partyId} karaFunConnected={karaFun.connected}
+                onAir={chat.activeMessage} karafunEnabled={!!(userSettings?.karaokeEnabled && userSettings?.karafunEnabled)} partyId={karaFun.partyId} karaFunConnected={karaFun.connected}
                 karaFunLinkState={karaFun.linkState} karaFunReconnecting={karaFun.reconnecting} onKaraFunReconnect={previewOn ? undefined : karaFun.requestReconnect}
                 onAction={(item) => handleMenuSelect('', item === 'About WidgetPunk' ? 'About StreamCast Pro' : item)} suggestionsMuted={suggestionsMuted} />
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
