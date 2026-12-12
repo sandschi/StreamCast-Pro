@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -17,6 +17,14 @@ export default function DeleteAccountModal({ t, open, onClose, preview = false }
     const [confirmText, setConfirmText] = useState('');
     const [deleting, setDeleting] = useState(false);
     const [error, setError] = useState(null);
+
+    // Escape closes the dialog, except while the deletion request is running.
+    useEffect(() => {
+        if (!open || deleting) return;
+        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open, deleting, onClose]);
 
     if (!open) return null;
 

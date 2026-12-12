@@ -1,11 +1,20 @@
 'use client';
 
+import { useEffect } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 
 // Same one-off overlay pattern as DeleteAccountModal.js, lighter weight: removing someone from the rotation is not
 // as destructive as deleting an account, so no type-to-confirm step, just a clear warning of what is about to happen
 // (including their queued songs, which get removed too).
 export default function RemoveFromRotationModal({ t, open, name, queuedCount, onCancel, onConfirm }) {
+    // Escape cancels, like clicking outside the dialog.
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e) => { if (e.key === 'Escape') onCancel(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open, onCancel]);
+
     if (!open) return null;
 
     return (

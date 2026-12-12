@@ -115,7 +115,9 @@ export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMaste
         });
         ro.observe(el);
         return () => ro.disconnect();
-    }, []);
+        // The preview box only exists in the broadcaster view's Overlay section; re-run when the view or section
+        // switches (e.g. leaving a role preview) so the box is measured and observed once it is there.
+    }, [userRole, activeSection]);
 
     // Every signed-in role gets Settings > Account (so anyone can delete their own account); only a broadcaster (or
     // the master admin) has the overlay and sound sections, because those are the channel owner's settings.

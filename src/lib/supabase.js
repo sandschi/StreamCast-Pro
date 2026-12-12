@@ -16,14 +16,16 @@ function fetchWithAuthTimeout(input, init = {}) {
     if (!url || !url.includes('/auth/v1/') || typeof AbortController === 'undefined') return fetch(input, init);
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), AUTH_TIMEOUT_MS);
+    // The timer is deliberately not cleared when the response headers arrive: supabase-js reads the body afterwards,
+    // and a body that stalls must hit the same deadline. Aborting a request that has already finished is a no-op.
+    setTimeout(() => controller.abort(), AUTH_TIMEOUT_MS);
     // Keep a caller-supplied abort (e.g. a navigation) working alongside the timeout.
     const callerSignal = init.signal;
     if (callerSignal) {
         if (callerSignal.aborted) controller.abort();
         else callerSignal.addEventListener('abort', () => controller.abort(), { once: true });
     }
-    return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+    return fetch(input, { ...init, signal: controller.signal });
 }
 
 // Only initialize if config is available, to prevent build-time errors when

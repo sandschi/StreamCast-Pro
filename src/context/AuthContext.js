@@ -119,11 +119,14 @@ export function AuthProvider({ children }) {
 
             // Resolve whether this is a brand-new signup: the redirect flow has no "additional user info", so it is
             // re-derived from whether a users row already exists.
-            const { data: existingRow } = await supabase
+            // A failed read must not be mistaken for "no row yet" (that would treat a returning user as a new signup),
+            // so it throws and the catch in the event handler lets a later event retry the whole sync.
+            const { data: existingRow, error: existingError } = await supabase
                 .from('users')
                 .select('status, twitch_username')
                 .eq('id', currentUser.id)
                 .maybeSingle();
+            if (existingError) throw existingError;
             const isNewUser = !existingRow;
 
             // Supabase's built-in Twitch provider maps the Twitch identity to name/slug/nickname.
@@ -151,21 +154,18 @@ export function AuthProvider({ children }) {
             if (photoURL) upsertData.photo_url = photoURL;
             if (isNewUser) upsertData.twitch_username = twitchUsername;
 
-            // supabase-js resolves with { error } on a PostgREST/RLS rejection instead of throwing - the catch only
-            // covers network-level failures.
-            try {
-                const { error: upsertError } = await supabase.from('users').upsert(upsertData);
-                if (upsertError) console.error('Error syncing user profile:', upsertError);
-            } catch (e) {
-                console.error('Error syncing user profile:', e);
-            }
+            // supabase-js resolves with { error } on a PostgREST/RLS rejection instead of throwing. A failed upsert
+            // aborts the sync (the row may not exist yet) so the next auth event retries it.
+            const { error: upsertError } = await supabase.from('users').upsert(upsertData);
+            if (upsertError) throw upsertError;
 
             resolveTwitchToken(session);
             if (event === 'SIGNED_IN' && session?.provider_token) storeProviderToken(session);
             // The username match only suppresses a notification here - it grants nothing.
             if (isNewUser && twitchUsername !== 'sandschi') notifySignup(currentUser, upsertData, twitchUsername, status);
 
-            const { data: freshRow } = await supabase.from('users').select('*').eq('id', currentUser.id).single();
+            const { data: freshRow, error: freshError } = await supabase.from('users').select('*').eq('id', currentUser.id).single();
+            if (freshError) throw freshError;
             console.log('User Profile:', freshRow?.twitch_username || 'NO_USERNAME');
             setUserData(freshRow);
             setUser(currentUser);
@@ -195,6 +195,9 @@ export function AuthProvider({ children }) {
             // Same user again (token refresh, tab focus): just adopt the newer session, unless the first sync is
             // still running and will set these itself.
             if (syncedUid.current === currentUser.id) {
+                // A redirect sign-in can deliver its INITIAL_SESSION before the SIGNED_IN that carries the Twitch
+                // provider token, so the token must still be stored from here.
+                if (event === 'SIGNED_IN' && session?.provider_token) storeProviderToken(session);
                 if (!syncing.current) {
                     setIsMasterAdmin(currentUser.app_metadata?.is_master_admin === true);
                     setUser(currentUser);
