@@ -250,10 +250,26 @@ export function AuthProvider({ children }) {
         }
     };
 
-    const logout = () => {
+    const logout = async () => {
         // Otherwise the next person to sign in on this device/browser would
         // keep getting merged into the previous user's PostHog identity.
         posthog.reset();
+        // Drop this user's presence rows (the heartbeat only stops, it never
+        // deletes) so the KaraFun relay doesn't see a signed-out user as
+        // present until the row goes stale. Must run before signOut - the
+        // delete needs the session. Best effort and time-boxed: a slow or
+        // failing delete must never block signing out.
+        const uid = user?.id;
+        if (uid) {
+            try {
+                await Promise.race([
+                    supabase.from('online').delete().eq('viewer_id', uid),
+                    new Promise((resolve) => setTimeout(resolve, 2000)),
+                ]);
+            } catch (err) {
+                console.error('Failed to clear presence on logout:', err);
+            }
+        }
         return supabase.auth.signOut();
     };
 
