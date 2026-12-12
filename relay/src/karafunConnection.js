@@ -14,7 +14,22 @@ const STATE_WRITE_DEBOUNCE_MS = 500;
 // explicit retry here the connection sits inert forever once this fires.
 // PartyManager's presence-based idle close (IDLE_CLOSE_MS) is what bounds
 // this if the party never comes up - not a retry limit here.
-const UNREACHABLE_RETRY_MS = 5_000;
+//
+// The retry delay grows with every consecutive "unreachable" answer (5 s, 10 s,
+// 20 s ... capped at 5 min, +-20 % jitter) so a party that simply isn't open
+// doesn't get polled every few seconds. The counter only resets once a real
+// 'queue' / 'status' event arrives - a bare 'connect' also happens right before
+// KaraFun answers "unreachable", so it proves nothing.
+const UNREACHABLE_RETRY_BASE_MS = 5_000;
+const UNREACHABLE_RETRY_MAX_MS = 5 * 60_000;
+const UNREACHABLE_JITTER = 0.2;
+
+// failures = number of consecutive unreachable answers so far (>= 1).
+function unreachableDelayMs(failures, random = Math.random) {
+    const exp = Math.min(UNREACHABLE_RETRY_MAX_MS, UNREACHABLE_RETRY_BASE_MS * 2 ** Math.max(0, failures - 1));
+    const jitter = 1 + (random() * 2 - 1) * UNREACHABLE_JITTER;
+    return Math.min(UNREACHABLE_RETRY_MAX_MS, Math.round(exp * jitter));
+}
 
 // A restarted KaraFun party doesn't reliably fire 'disconnect' or
 // 'serverUnreacheable' on this socket - the transport can stay technically
@@ -41,8 +56,12 @@ const HARD_REFRESH_INTERVAL_MS = 60_000;
 // live against KaraFun's real protocol (see issue #27, cited in
 // docs/karafun-relay-design.md §0/§3.1).
 class KaraFunConnection {
-    constructor({ supabaseAdmin, userId, partyId }) {
+    constructor({ supabaseAdmin, userId, partyId, ioFactory = io }) {
         this.supabaseAdmin = supabaseAdmin;
+        // Injectable so tests can drive the connection with a fake socket.
+        this.io = ioFactory;
+        // Consecutive 'serverUnreacheable' answers since the last real event.
+        this.unreachableCount = 0;
         this.userId = userId;
         this.partyId = partyId;
         this.socket = null;
@@ -82,7 +101,11 @@ class KaraFunConnection {
         // forever - uncovered.
         if (!this.refreshTimer) {
             this.refreshTimer = setInterval(() => {
+                // Not while waiting out an unreachable backoff, nor while a
+                // retry attempt is still waiting for KaraFun's answer: the
+                // backoff timer already owns reconnecting then.
                 if (this.stopped || this.retryTimer) return;
+                if (this.unreachableCount > 0 && !this.connected) return;
                 console.log(`[karafun:${this.userId}] periodic refresh reconnect`);
                 if (this.socket) this.socket.disconnect();
                 this.start();
@@ -94,7 +117,7 @@ class KaraFunConnection {
         const suffix = Math.floor(1000 + Math.random() * 9000);
         const loginName = `StreamCastRelay${suffix}`;
 
-        this.socket = io('https://www.karafun.com', {
+        this.socket = this.io('https://www.karafun.com', {
             query: { remote: `kf${this.partyId}` },
             transports: ['polling', 'websocket'],
             forceNew: true,
@@ -124,14 +147,18 @@ class KaraFunConnection {
         });
 
         this.socket.on('serverUnreacheable', () => {
-            console.error(`[karafun:${this.userId}] party unreachable: ${this.partyId}, retrying in ${UNREACHABLE_RETRY_MS}ms`);
+            this.unreachableCount += 1;
+            const delay = unreachableDelayMs(this.unreachableCount);
+            console.error(`[karafun:${this.userId}] party unreachable: ${this.partyId} (attempt ${this.unreachableCount}), retrying in ${delay}ms`);
             this.connected = false;
             this._scheduleWrite();
             this.socket.disconnect();
+            // Never two retry chains for one connection.
+            if (this.retryTimer) clearTimeout(this.retryTimer);
             this.retryTimer = setTimeout(() => {
                 this.retryTimer = null;
                 if (!this.stopped) this.start();
-            }, UNREACHABLE_RETRY_MS);
+            }, delay);
         });
 
         this.socket.on('disconnect', (reason) => {
@@ -142,6 +169,7 @@ class KaraFunConnection {
 
         // Real queue items have top-level: { title, artist, singer, songId, queueId, status }
         this.socket.on('queue', (items) => {
+            this.unreachableCount = 0;
             const upcoming = (items || []).map((item) => ({
                 title: item.title || 'Unknown',
                 artist: item.artist || '',
@@ -161,6 +189,7 @@ class KaraFunConnection {
         });
 
         this.socket.on('status', (status) => {
+            this.unreachableCount = 0;
             const cur = status?.songPlaying || status?.current || null;
             if (cur) {
                 this.state.currentSong = {
@@ -263,4 +292,4 @@ class KaraFunConnection {
     }
 }
 
-module.exports = { KaraFunConnection };
+module.exports = { KaraFunConnection, unreachableDelayMs };

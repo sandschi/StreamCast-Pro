@@ -13,14 +13,31 @@ const DISCOVERY_INTERVAL_MS = 30_000;
 // or overlay open" until real command traffic (a later slice) gives a more
 // direct signal.
 const PRESENCE_STALE_MS = 90_000;
-// How long to keep a party's socket open with no presence detected before
-// closing it - avoids holding a connection open for a broadcaster who
-// isn't live, per docs/karafun-relay-design.md §4.
-const IDLE_CLOSE_MS = 10 * 60_000;
+// How long to keep a healthy party's socket open with no presence detected
+// before closing it - avoids holding a connection open for a broadcaster who
+// isn't live, per docs/karafun-relay-design.md §4. Presence goes stale after
+// PRESENCE_STALE_MS and the sweep runs every DISCOVERY_INTERVAL_MS, so a
+// closed dashboard (or a logout) ends the connection after roughly 2-3
+// minutes; the margin only bridges a missed heartbeat or two.
+const IDLE_CLOSE_MS = 2 * 60_000;
+
+// Decides whether a tracked connection whose broadcaster is no longer in the
+// "active" set (fresh presence + KaraFun enabled + party ID) must be closed.
+// `configured` is true/false when the settings were read successfully and
+// null when that read failed - a failed read must never close a live party.
+// Returns the reason, or null to keep the connection.
+function closeReason({ configured, unreachable, now, lastPresenceAt }) {
+    if (configured === false) return 'KaraFun disabled or no party ID';
+    // Nothing worth keeping alive: the party isn't open, so stop knocking as
+    // soon as nobody is around any more.
+    if (unreachable) return 'party unreachable and no presence';
+    if (now - lastPresenceAt > IDLE_CLOSE_MS) return 'no presence';
+    return null;
+}
 
 class PartyManager {
-    constructor() {
-        this.supabaseAdmin = getSupabaseAdmin();
+    constructor({ supabaseAdmin } = {}) {
+        this.supabaseAdmin = supabaseAdmin || getSupabaseAdmin();
         // userId -> { conn: KaraFunConnection, lease, lastPresenceAt }
         this.connections = new Map();
         // userId -> in-flight _stopParty() promise. _stopParty removes its
@@ -89,6 +106,9 @@ class PartyManager {
 
     async _tick() {
         const activeBroadcasters = await this._findActiveBroadcasters();
+        // null = the presence query itself failed; don't treat that as
+        // "everybody left" and tear parties down on a transient DB error.
+        if (!activeBroadcasters) return;
         const now = Date.now();
 
         for (const [userId, cfg] of activeBroadcasters) {
@@ -119,11 +139,26 @@ class PartyManager {
             }
         }
 
-        for (const [userId, entry] of this.connections.entries()) {
-            if (!activeBroadcasters.has(userId) && now - entry.lastPresenceAt > IDLE_CLOSE_MS) {
+        for (const [userId, entry] of [...this.connections.entries()]) {
+            if (activeBroadcasters.has(userId)) continue;
+            const reason = closeReason({
+                configured: await this._isKaraFunConfigured(userId),
+                unreachable: entry.conn.unreachableCount > 0,
+                now,
+                lastPresenceAt: entry.lastPresenceAt,
+            });
+            if (reason) {
+                console.log(`[partyManager] closing party for ${userId}: ${reason}`);
                 await this._stopParty(userId);
             }
         }
+    }
+
+    // true/false once the settings row was read, null if the read failed.
+    async _isKaraFunConfigured(userId) {
+        const { data, error } = await this.supabaseAdmin.from('settings').select('karafun_enabled, karafun_party_id').eq('user_id', userId).maybeSingle();
+        if (error) return null;
+        return !!(data?.karafun_enabled && data?.karafun_party_id);
     }
 
     // Broadcasters with a fresh presence heartbeat in public.online (written
@@ -137,7 +172,7 @@ class PartyManager {
         const { data, error } = await this.supabaseAdmin.from('online').select('user_id').gt('last_seen', cutoff);
         if (error) {
             console.error('[partyManager] failed to query active presence:', error.message);
-            return new Map();
+            return null;
         }
 
         const candidateUserIds = new Set((data || []).map((row) => row.user_id));
@@ -255,4 +290,4 @@ class PartyManager {
     }
 }
 
-module.exports = { PartyManager };
+module.exports = { PartyManager, closeReason, IDLE_CLOSE_MS };

@@ -73,10 +73,25 @@ async function acquireLease(userId, partyId, onLost) {
         console.error(`[lease:${userId}] lease connection error:`, err.message);
         if (lockHeld) markLost(err);
     });
-    await client.connect();
-
-    const { rows } = await client.query('select pg_try_advisory_lock(hashtext($1)) as locked', [userId]);
-    if (!rows[0].locked) {
+    let locked;
+    try {
+        await client.connect();
+        // Behind a pooler in session mode a backend connection can be handed
+        // to a new client after an earlier client left without unlocking, and
+        // pg_try_advisory_lock is re-entrant inside one session - so such a
+        // leftover lock would make this acquire "succeed" without any real
+        // mutual exclusion. In session mode this backend belongs to us alone,
+        // so dropping everything it still holds is safe. It cannot touch a
+        // lock held by a different backend, which is exactly what we want.
+        await client.query('select pg_advisory_unlock_all()');
+        const { rows } = await client.query('select pg_try_advisory_lock(hashtext($1)) as locked', [userId]);
+        locked = rows[0].locked;
+    } catch (err) {
+        // Don't leak a half-open connection if connect or the lock query fails.
+        await client.end().catch(() => {});
+        throw err;
+    }
+    if (!locked) {
         await client.end().catch(() => {});
         return null;
     }
@@ -106,8 +121,14 @@ async function acquireLease(userId, partyId, onLost) {
         async release() {
             released = true;
             clearInterval(healthTimer);
-            // Disconnecting releases every advisory lock this connection
-            // held, immediately - no explicit pg_advisory_unlock needed, and
+            // Unlock explicitly first: through a pooler, ending the client
+            // does not necessarily end the backend session that owns the lock.
+            // Best effort - if the connection is already dead this throws and
+            // the lock died with it.
+            await client.query('select pg_advisory_unlock(hashtext($1))', [userId]).catch((err) => {
+                console.error(`[lease:${userId}] explicit unlock failed (continuing):`, err.message);
+            });
+            // Ending the connection releases whatever is left, immediately -
             // no window where a crashed process's lock lingers the way a TTL
             // lease's expiry window did.
             await client.end().catch((err) => console.error(`[lease:${userId}] error closing lease connection:`, err.message));
