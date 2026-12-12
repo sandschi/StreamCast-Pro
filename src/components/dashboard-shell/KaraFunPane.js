@@ -49,7 +49,14 @@ function useDebouncedSetting(propValue, onCommit) {
     return [value, handleChange];
 }
 
-export default function KaraFunPane({ t, d, targetUid, user, userRole, userSettings, karaFun, chat, isMasterAdmin }) {
+// `preview` (master admin, Beta only, lib/previewAs.js): every action of the KaraFun hook and the mod request actions
+// is switched off, so looking at this tab as a mod can't send a command to the real party or change real rows.
+const noop = () => { };
+
+export default function KaraFunPane({ t, d, targetUid, user, userRole, userSettings, karaFun: realKaraFun, chat, isMasterAdmin, preview = false }) {
+    const karaFun = preview
+        ? Object.fromEntries(Object.entries(realKaraFun).map(([k, v]) => [k, typeof v === 'function' ? noop : v]))
+        : realKaraFun;
     const {
         queueData, connected, tempPartyId, setTempPartyId, isSavingId, partyId,
         handleSavePartyId, handleToggleSetting, handleShowNowPlaying, handleHideNowPlaying,
@@ -60,10 +67,11 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
     // karaokeEnabled separately below, not folded into the karafunEnabled
     // guard further down, since a broadcaster can run the KaraFun overlay
     // without ever opening viewer requests at all.
+    const realData = useKaraokeData({ targetUid, user, userRole });
     const {
         requests, rotationOrder, fullRotationOrder, rotationMembers, permissions, nameFor,
         modDecline, modForcePublic, setRotationOrder,
-    } = useKaraokeData({ targetUid, user, userRole });
+    } = preview ? { ...realData, modDecline: noop, modForcePublic: noop, setRotationOrder: noop } : realData;
 
     const [queueX, setQueueX] = useDebouncedSetting(userSettings?.karafunQueuePosX ?? 5, v => handleToggleSetting('karafunQueuePosX', v));
     const [queueY, setQueueY] = useDebouncedSetting(userSettings?.karafunQueuePosY ?? 5, v => handleToggleSetting('karafunQueuePosY', v));

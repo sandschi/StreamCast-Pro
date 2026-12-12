@@ -131,6 +131,7 @@ export default function ChatPane({ t, d, userRole, chat, hidden = false, muted =
 
             {showInspector && (
                 <ResizableWidth t={t} storageKey="sc-inspector-w" defaultWidth={340} minWidth={260} maxWidth={480} style={{ display: 'flex', flexDirection: 'column', gap: d.gutter, minHeight: 0 }}>
+                    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: d.gutter }}>
                     <section className="wp-pane" style={{ flex: 'none' }}>
                         <PaneHeader icon={<span style={{ width: 8, height: 8, borderRadius: '50%', background: activeMessage ? t.accent : t.faint, boxShadow: activeMessage ? `0 0 8px ${t.accent}` : 'none' }} />}
                             title={activeMessage ? 'On stream' : 'Overlay idle'} tone={activeMessage ? t.accent : t.dim}>
@@ -179,6 +180,7 @@ export default function ChatPane({ t, d, userRole, chat, hidden = false, muted =
                         </div>
                     </section>
                     )}
+                    </div>
                 </ResizableWidth>
             )}
         </div>

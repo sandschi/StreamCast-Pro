@@ -330,29 +330,29 @@ export default function KaraokePane({ t, d, targetUid, userRole, user, userSetti
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: d.gap }}>
                                 <Field t={t} label="Key">
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <ToolBtn t={t} disabled={pitch <= -6} onClick={() => { adjustPitch(-1); setPitch(p => p - 1); }}>-</ToolBtn>
+                                        <ToolBtn t={t} disabled={pitch <= -6} onClick={() => { adjustPitch(-1); if (!preview) setPitch(p => p - 1); }}>-</ToolBtn>
                                         <span style={{ fontSize: 15, color: t.text, minWidth: 24, textAlign: 'center' }}>{pitch > 0 ? `+${pitch}` : pitch}</span>
-                                        <ToolBtn t={t} disabled={pitch >= 6} onClick={() => { adjustPitch(1); setPitch(p => p + 1); }}>+</ToolBtn>
+                                        <ToolBtn t={t} disabled={pitch >= 6} onClick={() => { adjustPitch(1); if (!preview) setPitch(p => p + 1); }}>+</ToolBtn>
                                     </div>
                                 </Field>
                                 <Field t={t} label="Tempo">
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                        <ToolBtn t={t} disabled={tempo <= -50} onClick={() => { adjustTempo(-5); setTempo(v => v - 5); }}>-</ToolBtn>
+                                        <ToolBtn t={t} disabled={tempo <= -50} onClick={() => { adjustTempo(-5); if (!preview) setTempo(v => v - 5); }}>-</ToolBtn>
                                         <span style={{ fontSize: 15, color: t.text, minWidth: 36, textAlign: 'center' }}>{tempo > 0 ? `+${tempo}%` : `${tempo}%`}</span>
-                                        <ToolBtn t={t} disabled={tempo >= 50} onClick={() => { adjustTempo(5); setTempo(v => v + 5); }}>+</ToolBtn>
+                                        <ToolBtn t={t} disabled={tempo >= 50} onClick={() => { adjustTempo(5); if (!preview) setTempo(v => v + 5); }}>+</ToolBtn>
                                     </div>
                                 </Field>
                             </div>
-                            <RangeSlider t={t} label="General Volume" value={genVol} unit="%" onChange={v => { setGenVol(v); setVolume(v); }} />
+                            <RangeSlider t={t} label="General Volume" value={genVol} unit="%" onChange={v => { if (!preview) setGenVol(v); setVolume(v); }} />
                             {isDuetOnAir ? (
                                 <>
-                                    <RangeSlider t={t} label="Lead Vocal 1" value={leadVol1} unit="%" onChange={v => { setLeadVol1(v); setLeadVocalVolume('1', v); }} />
-                                    <RangeSlider t={t} label="Lead Vocal 2" value={leadVol2} unit="%" onChange={v => { setLeadVol2(v); setLeadVocalVolume('2', v); }} />
+                                    <RangeSlider t={t} label="Lead Vocal 1" value={leadVol1} unit="%" onChange={v => { if (!preview) setLeadVol1(v); setLeadVocalVolume('1', v); }} />
+                                    <RangeSlider t={t} label="Lead Vocal 2" value={leadVol2} unit="%" onChange={v => { if (!preview) setLeadVol2(v); setLeadVocalVolume('2', v); }} />
                                 </>
                             ) : (
                                 <>
-                                    <RangeSlider t={t} label="Lead Vocal" value={leadVol1} unit="%" onChange={v => { setLeadVol1(v); setLeadVocalVolume('1', v); }} />
-                                    <RangeSlider t={t} label="Backing Vocals" value={bvVol} unit="%" onChange={v => { setBvVol(v); setBackingVocalsVolume(v); }} />
+                                    <RangeSlider t={t} label="Lead Vocal" value={leadVol1} unit="%" onChange={v => { if (!preview) setLeadVol1(v); setLeadVocalVolume('1', v); }} />
+                                    <RangeSlider t={t} label="Backing Vocals" value={bvVol} unit="%" onChange={v => { if (!preview) setBvVol(v); setBackingVocalsVolume(v); }} />
                                 </>
                             )}
                         </>

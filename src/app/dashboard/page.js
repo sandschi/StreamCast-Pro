@@ -305,7 +305,7 @@ function DashboardContent() {
     // can never show a message on stream.
     const noop = () => { };
     const chatUi = previewOn && effRole !== 'broadcaster'
-        ? { ...chat, sendToScreen: noop, queueMessage: noop, hideOverlay: noop, approveSuggestion: noop, removeFromQueue: noop }
+        ? { ...chat, sendToScreen: noop, queueMessage: noop, hideOverlay: noop, approveSuggestion: noop, denySuggestion: noop, removeFromQueue: noop }
         : chat;
 
     // Cmd/Ctrl+1-9 tab switching
