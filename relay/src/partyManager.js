@@ -26,11 +26,11 @@ const IDLE_CLOSE_MS = 2 * 60_000;
 // `configured` is true/false when the settings were read successfully and
 // null when that read failed - a failed read must never close a live party.
 // Returns the reason, or null to keep the connection.
-function closeReason({ configured, unreachable, now, lastPresenceAt }) {
+function closeReason({ configured, live, now, lastPresenceAt }) {
     if (configured === false) return 'KaraFun disabled or no party ID';
-    // Nothing worth keeping alive: the party isn't open, so stop knocking as
-    // soon as nobody is around any more.
-    if (unreachable) return 'party unreachable and no presence';
+    // Nothing worth keeping alive: the party isn't live (still retrying, or
+    // already given up), so stop as soon as nobody is around any more.
+    if (!live) return 'party not live and no presence';
     if (now - lastPresenceAt > IDLE_CLOSE_MS) return 'no presence';
     return null;
 }
@@ -59,6 +59,13 @@ class PartyManager {
         // _maybeStartParty (DB round trips can easily outlast shutdown) and
         // start a connection nothing ever gets around to stopping.
         this._tickPromise = null;
+        // Early-sweep bookkeeping, see _subscribeToChanges().
+        this._changesChannel = null;
+        this._requestTimer = null;
+        this._tickAgain = false;
+        this._stopped = false;
+        // channel owner uid -> when we last saw a presence event for it
+        this._presenceSeen = new Map();
     }
 
     async start() {
@@ -66,9 +73,60 @@ class PartyManager {
         this._discoveryTimer = setInterval(() => {
             this.tick().catch((err) => console.error('[partyManager] discovery tick failed', err));
         }, DISCOVERY_INTERVAL_MS);
+        this._subscribeToChanges();
+    }
+
+    // The 30 s sweep alone would make "KaraFun switched on", "party ID
+    // changed" and "dashboard just opened" wait up to 30 s. These events only
+    // *request* an early sweep (debounced, never run in parallel with one) -
+    // all decisions stay in _tick(). Realtime is best-effort: if it drops, the
+    // regular sweep still catches everything.
+    _subscribeToChanges() {
+        this._changesChannel = this.supabaseAdmin
+            .channel('relay-discovery')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
+                const row = payload.new;
+                // Tracked users (enabled/party ID may have changed or been
+                // cleared) and users with KaraFun on; everyone else's
+                // appearance edits are not our business.
+                if (row && (this.connections.has(row.user_id) || row.karafun_enabled)) this.requestTick();
+            })
+            // Presence heartbeats arrive every 30 s per open dashboard. Only the
+            // first one after a quiet spell (a dashboard was just opened) for a
+            // channel we don't serve yet is worth an early sweep.
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'online' }, (payload) => {
+                const row = payload.new;
+                if (!row?.user_id) return;
+                const now = Date.now();
+                const previous = this._presenceSeen.get(row.user_id) || 0;
+                this._presenceSeen.set(row.user_id, now);
+                if (now - previous > PRESENCE_STALE_MS && !this.connections.has(row.user_id)) this.requestTick();
+            })
+            .subscribe((status, err) => {
+                if (err) console.error('[partyManager] discovery subscription error:', err.message);
+            });
+    }
+
+    requestTick(delayMs = 750) {
+        if (this._stopped) return;
+        if (this._requestTimer) clearTimeout(this._requestTimer);
+        this._requestTimer = setTimeout(() => {
+            this._requestTimer = null;
+            if (this._ticking) {
+                this._tickAgain = true;
+            } else {
+                this.tick().catch((err) => console.error('[partyManager] requested tick failed', err));
+            }
+        }, delayMs);
     }
 
     async stop() {
+        this._stopped = true;
+        if (this._requestTimer) clearTimeout(this._requestTimer);
+        if (this._changesChannel) {
+            this.supabaseAdmin.removeChannel(this._changesChannel);
+            this._changesChannel = null;
+        }
         if (this._discoveryTimer) clearInterval(this._discoveryTimer);
         // clearInterval only stops *future* ticks - one already in flight
         // must be allowed to finish (and any party it started added to
@@ -100,6 +158,11 @@ class PartyManager {
         this._tickPromise = this._tick().finally(() => {
             this._ticking = false;
             this._tickPromise = null;
+            // An early sweep was requested while this one ran.
+            if (this._tickAgain && !this._stopped) {
+                this._tickAgain = false;
+                this.requestTick(0);
+            }
         });
         return this._tickPromise;
     }
@@ -143,7 +206,7 @@ class PartyManager {
             if (activeBroadcasters.has(userId)) continue;
             const reason = closeReason({
                 configured: await this._isKaraFunConfigured(userId),
-                unreachable: entry.conn.unreachableCount > 0,
+                live: entry.conn.linkState === 'live',
                 now,
                 lastPresenceAt: entry.lastPresenceAt,
             });

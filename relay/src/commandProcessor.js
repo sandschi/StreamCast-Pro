@@ -20,7 +20,13 @@ const MASTER_ADMIN_UID = 'ad462962-938e-467f-9bd1-993a0e3e0ba9';
 // existing shape doesn't have to change.
 const TURN_SCOPED_ACTIONS = new Set(['adjustPitch', 'adjustTempo', 'setVolume', 'setBackingVocalsVolume', 'setLeadVocalVolume', 'playSong', 'skipSong']);
 const OWNERSHIP_SCOPED_ACTIONS = new Set(['removeFromQueue', 'moveInQueue']);
-const MOD_ONLY_ACTIONS = new Set([]);
+const MOD_ONLY_ACTIONS = new Set(['reconnect']);
+// Actions the relay executes itself instead of forwarding to KaraFun's wire
+// protocol. 'reconnect' = the dashboard's "Reconnect KaraFun" button: restart
+// the connection attempts after the relay gave up (see karafunConnection.js).
+const LOCAL_ACTIONS = {
+    reconnect: (connection) => connection.requestReconnect(),
+};
 // A singer may only move their own queue entry into the immediately
 // adjacent slot - see src/lib/karafunCommands.js's authorize() for the full
 // reasoning (a clean, single-call, race-free swap vs. a multi-step one that
@@ -161,7 +167,8 @@ class CommandProcessor {
     async _process(row) {
         const commandId = row.id;
         const toWire = ACTION_TO_WIRE[row.action];
-        if (!toWire) {
+        const local = LOCAL_ACTIONS[row.action];
+        if (!toWire && !local) {
             console.error(`[commands:${this.userId}] unknown action "${row.action}" on command ${commandId}`);
             await this._markFailed(commandId, `unknown action: ${row.action}`);
             return;
@@ -182,6 +189,19 @@ class CommandProcessor {
                 await this._markFailed(commandId, `re-authorization failed: ${decision.reason}`);
                 return;
             }
+        }
+
+        if (local) {
+            try {
+                local(this.connection);
+            } catch (err) {
+                console.error(`[commands:${this.userId}] command ${commandId} (${row.action}) failed:`, err.message);
+                await this._markFailed(commandId, err.message);
+                return;
+            }
+            const { error: localDoneError } = await this.supabaseAdmin.from('karafun_commands').update({ status: 'done' }).eq('id', commandId);
+            if (localDoneError) console.error(`[commands:${this.userId}] failed to mark command ${commandId} done:`, localDoneError.message);
+            return;
         }
 
         try {
@@ -315,4 +335,4 @@ function ownsQueueEntry(upcoming, queueId, singerName) {
     return names.includes(singerName);
 }
 
-module.exports = { CommandProcessor, ACTION_TO_WIRE };
+module.exports = { CommandProcessor, ACTION_TO_WIRE, LOCAL_ACTIONS };

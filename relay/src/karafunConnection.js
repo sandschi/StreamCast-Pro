@@ -7,44 +7,43 @@ const io = require('socket.io-client');
 // docs/karafun-relay-design.md §3.2.
 const STATE_WRITE_DEBOUNCE_MS = 500;
 
-// 'serverUnreacheable' is KaraFun telling us the party channel isn't open
-// right now (e.g. the broadcaster's dashboard came up before they actually
-// started KaraFun) - it's an application-level rejection, not a transport
-// drop, so socket.io's own reconnection logic never fires for it. Without an
-// explicit retry here the connection sits inert forever once this fires.
-// PartyManager's presence-based idle close (IDLE_CLOSE_MS) is what bounds
-// this if the party never comes up - not a retry limit here.
-//
-// The retry delay grows with every consecutive "unreachable" answer (5 s, 10 s,
-// 20 s ... capped at 5 min, +-20 % jitter) so a party that simply isn't open
-// doesn't get polled every few seconds. The counter only resets once a real
-// 'queue' / 'status' event arrives - a bare 'connect' also happens right before
-// KaraFun answers "unreachable", so it proves nothing.
-const UNREACHABLE_RETRY_BASE_MS = 5_000;
-const UNREACHABLE_RETRY_MAX_MS = 5 * 60_000;
-const UNREACHABLE_JITTER = 0.2;
+// Retry policy. 'serverUnreacheable' is KaraFun telling us the party channel
+// isn't open right now (e.g. the broadcaster's dashboard came up before they
+// actually started KaraFun). A transport failure (connect_error, a dropped
+// socket) is handled the same way. The first attempt happens immediately, so a
+// party that is already open is picked up at once; after a failure we wait
+// 5 s, 10 s, 20 s, 40 s, 60 s (+-20 % jitter) and try again. When that budget
+// is used up the relay GIVES UP: no timers, no further requests to KaraFun,
+// link_state = 'gave_up'. It only tries again when the broadcaster clicks
+// "Reconnect" in the dashboard (karafun_commands action 'reconnect'), or when
+// the connection is recreated (party ID changed, KaraFun re-enabled).
+// The failure counter resets only on a real 'queue' / 'status' event - a bare
+// 'connect' also happens right before KaraFun answers "unreachable".
+const RETRY_DELAYS_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
+const RETRY_JITTER = 0.2;
 
-// failures = number of consecutive unreachable answers so far (>= 1).
-function unreachableDelayMs(failures, random = Math.random) {
-    const exp = Math.min(UNREACHABLE_RETRY_MAX_MS, UNREACHABLE_RETRY_BASE_MS * 2 ** Math.max(0, failures - 1));
-    const jitter = 1 + (random() * 2 - 1) * UNREACHABLE_JITTER;
-    return Math.min(UNREACHABLE_RETRY_MAX_MS, Math.round(exp * jitter));
+// failures = number of consecutive failed attempts so far (>= 1).
+function retryDelayMs(failures, random = Math.random) {
+    const base = RETRY_DELAYS_MS[Math.min(Math.max(failures, 1), RETRY_DELAYS_MS.length) - 1];
+    const jitter = 1 + (random() * 2 - 1) * RETRY_JITTER;
+    return Math.round(base * jitter);
 }
+
+// An attempt that never even reaches 'connect' (hung handshake) counts as a
+// failure after this long, so the state machine can never sit in 'connecting'
+// forever. Cleared as soon as the transport connects.
+const ATTEMPT_TIMEOUT_MS = 20_000;
 
 // A restarted KaraFun party doesn't reliably fire 'disconnect' or
 // 'serverUnreacheable' on this socket - the transport can stay technically
-// connected while the room session behind it is gone, and even a real
-// 'disconnect' has no app-level retry of its own (it depends entirely on
-// socket.io-client's built-in reconnection, which can get stuck retrying a
-// session that will never come back). Rather than guess at a staleness
-// threshold from event silence - a healthy, idle party can legitimately go
-// quiet for a long time with zero events - this unconditionally tears down
-// and re-establishes the connection on a fixed cadence, regardless of
-// believed connection state. 60s: short enough to bound recovery well under
-// what was observed live (stuck indefinitely, no self-recovery), long
-// enough that the brief reconnect blip this causes (any command emitted in
-// that window fails, same as any other transient failure) stays rare over a
-// multi-hour stream.
+// connected while the room session behind it is gone. Rather than guess at a
+// staleness threshold from event silence - a healthy, idle party can
+// legitimately go quiet for a long time with zero events - a connected
+// socket is torn down and re-established on a fixed cadence. 60s: short
+// enough to bound recovery well under what was observed live (stuck
+// indefinitely, no self-recovery), long enough that the brief reconnect blip
+// this causes stays rare over a multi-hour stream. Not applied while the
+// relay is retrying or has given up: those states have their own timers.
 const HARD_REFRESH_INTERVAL_MS = 60_000;
 
 // Mirrors one KaraFun party's live queue/status into public.karafun_state
@@ -55,16 +54,23 @@ const HARD_REFRESH_INTERVAL_MS = 60_000;
 // useKaraFunData.js - not reinvented - since that shape was already verified
 // live against KaraFun's real protocol (see issue #27, cited in
 // docs/karafun-relay-design.md §0/§3.1).
+//
+// link_state (mirrored to karafun_state for the dashboard):
+//   connecting  attempt in flight or waiting out a backoff
+//   live        connected and receiving events
+//   gave_up     retry budget used up; idle until requestReconnect()
+//   idle        written on stop() only
 class KaraFunConnection {
     constructor({ supabaseAdmin, userId, partyId, ioFactory = io }) {
         this.supabaseAdmin = supabaseAdmin;
         // Injectable so tests can drive the connection with a fake socket.
         this.io = ioFactory;
-        // Consecutive 'serverUnreacheable' answers since the last real event.
-        this.unreachableCount = 0;
         this.userId = userId;
         this.partyId = partyId;
         this.socket = null;
+        this.linkState = 'connecting';
+        // Consecutive failed attempts since the last real event.
+        this.failures = 0;
         // In-memory accumulator - all merge logic below runs synchronously
         // against this on each event, so only the actual write is debounced.
         // Keeps merge logic free of the read-modify-write race a "read
@@ -74,12 +80,14 @@ class KaraFunConnection {
         this.writeTimer = null;
         this.dirty = false;
         this.retryTimer = null;
+        this.attemptTimer = null;
         // Created once in start() and left running across internal
-        // re-starts (a retry, or the refresh itself) - see start()'s own
-        // comment for why this fires unconditionally rather than only when
-        // this.connected is false.
+        // re-starts (a retry, or the refresh itself).
         this.refreshTimer = null;
         this.stopped = false;
+        // Set when the link_state column turns out not to exist yet (schema
+        // 0010 not applied) - writes then continue without it.
+        this.noLinkStateColumn = false;
         // Tracks the transport-level connection only (fires on 'connect'),
         // not "has KaraFun confirmed this party is real" - a
         // 'serverUnreacheable' can still follow. Good enough for gating
@@ -92,20 +100,13 @@ class KaraFunConnection {
     start() {
         // Created once and left running across internal re-starts (this
         // method runs again on every retry/refresh) - guarded so it's never
-        // duplicated. See the HARD_REFRESH_INTERVAL_MS comment for why this
-        // fires unconditionally rather than only when this.connected is
-        // false: a plain 'disconnect' has no app-level retry of its own
-        // (socket.io-client's built-in reconnection can get stuck retrying a
-        // session that will never come back), so gating on this.connected
-        // would leave exactly that failure mode - connected stuck false
-        // forever - uncovered.
+        // duplicated.
         if (!this.refreshTimer) {
             this.refreshTimer = setInterval(() => {
-                // Not while waiting out an unreachable backoff, nor while a
-                // retry attempt is still waiting for KaraFun's answer: the
-                // backoff timer already owns reconnecting then.
-                if (this.stopped || this.retryTimer) return;
-                if (this.unreachableCount > 0 && !this.connected) return;
+                // Only a connected, healthy-looking socket is refreshed. While
+                // retrying (retryTimer / attempt in flight) or after giving up
+                // nothing may knock on KaraFun from here.
+                if (this.stopped || this.retryTimer || this.linkState === 'gave_up' || !this.connected) return;
                 console.log(`[karafun:${this.userId}] periodic refresh reconnect`);
                 if (this.socket) this.socket.disconnect();
                 this.start();
@@ -117,19 +118,33 @@ class KaraFunConnection {
         const suffix = Math.floor(1000 + Math.random() * 9000);
         const loginName = `StreamCastRelay${suffix}`;
 
-        this.socket = this.io('https://www.karafun.com', {
+        // reconnection:false - socket.io's own retry loop (infinite, every
+        // few seconds) is exactly what must not run; every retry decision is
+        // made in _onFailure() below.
+        const sock = this.io('https://www.karafun.com', {
             query: { remote: `kf${this.partyId}` },
             transports: ['polling', 'websocket'],
             forceNew: true,
-            reconnection: true,
-            reconnectionDelay: 3000,
-            reconnectionAttempts: Infinity,
+            reconnection: false,
         });
+        this.socket = sock;
+        // Events from a socket we already replaced must never act on the new one.
+        const current = () => sock === this.socket;
 
-        this.socket.on('connect', () => {
+        // Publish link_state ('connecting' on a first start) right away.
+        this._scheduleWrite();
+        this._clearAttemptTimer();
+        this.attemptTimer = setTimeout(() => {
+            this.attemptTimer = null;
+            if (current()) this._onFailure('no connection within the attempt timeout');
+        }, ATTEMPT_TIMEOUT_MS);
+
+        sock.on('connect', () => {
+            if (!current()) return;
+            this._clearAttemptTimer();
             this.connected = true;
             console.log(`[karafun:${this.userId}] connected to party ${this.partyId}, authenticating as ${loginName}`);
-            this.socket.emit('authenticate', {
+            sock.emit('authenticate', {
                 login: loginName,
                 channel: this.partyId,
                 role: 'participant',
@@ -142,34 +157,30 @@ class KaraFunConnection {
             this._scheduleWrite();
         });
 
-        this.socket.on('connect_error', (err) => {
+        sock.on('connect_error', (err) => {
+            if (!current()) return;
             console.error(`[karafun:${this.userId}] connect_error:`, err.message);
+            this._onFailure(`connect_error: ${err.message}`);
         });
 
-        this.socket.on('serverUnreacheable', () => {
-            this.unreachableCount += 1;
-            const delay = unreachableDelayMs(this.unreachableCount);
-            console.error(`[karafun:${this.userId}] party unreachable: ${this.partyId} (attempt ${this.unreachableCount}), retrying in ${delay}ms`);
-            this.connected = false;
-            this._scheduleWrite();
-            this.socket.disconnect();
-            // Never two retry chains for one connection.
-            if (this.retryTimer) clearTimeout(this.retryTimer);
-            this.retryTimer = setTimeout(() => {
-                this.retryTimer = null;
-                if (!this.stopped) this.start();
-            }, delay);
+        sock.on('serverUnreacheable', () => {
+            if (!current()) return;
+            this._onFailure(`party unreachable: ${this.partyId}`);
         });
 
-        this.socket.on('disconnect', (reason) => {
+        sock.on('disconnect', (reason) => {
+            if (!current()) return;
             this.connected = false;
             this._scheduleWrite();
             console.log(`[karafun:${this.userId}] disconnected: ${reason}`);
+            // A disconnect we asked for ourselves is not a failure.
+            if (reason !== 'io client disconnect') this._onFailure(`disconnected: ${reason}`);
         });
 
         // Real queue items have top-level: { title, artist, singer, songId, queueId, status }
-        this.socket.on('queue', (items) => {
-            this.unreachableCount = 0;
+        sock.on('queue', (items) => {
+            if (!current()) return;
+            this._markLive();
             const upcoming = (items || []).map((item) => ({
                 title: item.title || 'Unknown',
                 artist: item.artist || '',
@@ -188,8 +199,9 @@ class KaraFunConnection {
             this._scheduleWrite();
         });
 
-        this.socket.on('status', (status) => {
-            this.unreachableCount = 0;
+        sock.on('status', (status) => {
+            if (!current()) return;
+            this._markLive();
             const cur = status?.songPlaying || status?.current || null;
             if (cur) {
                 this.state.currentSong = {
@@ -210,6 +222,69 @@ class KaraFunConnection {
             }
             this._scheduleWrite();
         });
+    }
+
+    _clearAttemptTimer() {
+        if (this.attemptTimer) {
+            clearTimeout(this.attemptTimer);
+            this.attemptTimer = null;
+        }
+    }
+
+    // A real queue/status event: KaraFun confirmed the party is there.
+    _markLive() {
+        this.failures = 0;
+        this._clearAttemptTimer();
+        if (this.linkState !== 'live') {
+            this.linkState = 'live';
+            this._scheduleWrite();
+        }
+    }
+
+    // The one place that decides what happens after a failed attempt: wait and
+    // retry while the budget lasts, give up afterwards. Safe to call several
+    // times for the same failure (e.g. connect_error followed by disconnect).
+    _onFailure(reason) {
+        if (this.stopped || this.retryTimer || this.linkState === 'gave_up') return;
+        this._clearAttemptTimer();
+        this.failures += 1;
+        this.connected = false;
+        if (this.socket) this.socket.disconnect();
+
+        if (this.failures > RETRY_DELAYS_MS.length) {
+            this.linkState = 'gave_up';
+            console.error(`[karafun:${this.userId}] ${reason} - giving up after ${this.failures} failed attempts, waiting for a manual reconnect`);
+            this._scheduleWrite();
+            return;
+        }
+
+        const delay = retryDelayMs(this.failures);
+        this.linkState = 'connecting';
+        console.error(`[karafun:${this.userId}] ${reason} (failed attempt ${this.failures}/${RETRY_DELAYS_MS.length + 1}), retrying in ${delay}ms`);
+        this._scheduleWrite();
+        this.retryTimer = setTimeout(() => {
+            this.retryTimer = null;
+            if (!this.stopped) this.start();
+        }, delay);
+    }
+
+    // Manual "Reconnect" from the dashboard: forget the failure history and
+    // start a fresh round of attempts right now.
+    requestReconnect() {
+        if (this.stopped) return false;
+        console.log(`[karafun:${this.userId}] manual reconnect requested`);
+        if (this.retryTimer) {
+            clearTimeout(this.retryTimer);
+            this.retryTimer = null;
+        }
+        this._clearAttemptTimer();
+        this.failures = 0;
+        this.linkState = 'connecting';
+        this.connected = false;
+        if (this.socket) this.socket.disconnect();
+        this._scheduleWrite();
+        this.start();
+        return true;
     }
 
     isConnected() {
@@ -251,13 +326,23 @@ class KaraFunConnection {
         // currentSong/upcoming are always assigned null/[] explicitly by the
         // handlers above rather than omitted, so this never leaves a stale
         // value behind for those two.
-        const { error } = await this.supabaseAdmin.from('karafun_state').upsert({
+        const row = {
             user_id: this.userId,
             current_song: this.state.currentSong,
             upcoming: this.state.upcoming,
             play_state: this.state.playState,
             connected: this.connected,
-        }, { onConflict: 'user_id' });
+        };
+        if (!this.noLinkStateColumn) row.link_state = this.linkState;
+        let { error } = await this.supabaseAdmin.from('karafun_state').upsert(row, { onConflict: 'user_id' });
+        // Schema 0010 (link_state) not applied yet: keep mirroring everything
+        // else instead of losing the whole write, and remember not to try again.
+        if (error && !this.noLinkStateColumn && /link_state/.test(error.message || '')) {
+            console.error(`[karafun:${this.userId}] link_state column missing - apply supabase/schema/0010_karafun_link_state.sql; writing without it`);
+            this.noLinkStateColumn = true;
+            delete row.link_state;
+            ({ error } = await this.supabaseAdmin.from('karafun_state').upsert(row, { onConflict: 'user_id' }));
+        }
         if (error) console.error(`[karafun:${this.userId}] state write failed:`, error.message);
     }
 
@@ -268,6 +353,8 @@ class KaraFunConnection {
     async stop() {
         this.stopped = true;
         this.connected = false;
+        this.linkState = 'idle';
+        this._clearAttemptTimer();
         if (this.writeTimer) {
             clearTimeout(this.writeTimer);
             this.writeTimer = null;
@@ -292,4 +379,4 @@ class KaraFunConnection {
     }
 }
 
-module.exports = { KaraFunConnection, unreachableDelayMs };
+module.exports = { KaraFunConnection, retryDelayMs, RETRY_DELAYS_MS };

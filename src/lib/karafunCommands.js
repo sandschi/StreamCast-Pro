@@ -119,6 +119,15 @@ const KARAFUN_ACTIONS = {
         validate() { return {}; },
         toWirePayload() { return null; },
     },
+    // "Reconnect KaraFun": not a KaraFun wire event - the relay handles it
+    // itself (relay/src/commandProcessor.js LOCAL_ACTIONS) by restarting its
+    // connection attempts after it gave up. Broadcaster/mod only.
+    reconnect: {
+        wireEvent: null,
+        modOnly: true,
+        validate() { return {}; },
+        toWirePayload() { return null; },
+    },
 };
 
 function getKaraFunActionSpec(action) {

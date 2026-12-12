@@ -9,16 +9,16 @@ test('closeReason decisions', () => {
     const fresh = now - 1000;
     const old = now - IDLE_CLOSE_MS - 1;
     // KaraFun switched off / party ID removed: close right away, even with recent presence.
-    assert.ok(closeReason({ configured: false, unreachable: false, now, lastPresenceAt: fresh }));
+    assert.ok(closeReason({ configured: false, live: true, now, lastPresenceAt: fresh }));
     // Party not open and nobody around: close right away.
-    assert.ok(closeReason({ configured: true, unreachable: true, now, lastPresenceAt: fresh }));
+    assert.ok(closeReason({ configured: true, live: false, now, lastPresenceAt: fresh }));
     // Healthy party, presence just lapsed: keep for the grace period...
-    assert.equal(closeReason({ configured: true, unreachable: false, now, lastPresenceAt: fresh }), null);
+    assert.equal(closeReason({ configured: true, live: true, now, lastPresenceAt: fresh }), null);
     // ...then close.
-    assert.ok(closeReason({ configured: true, unreachable: false, now, lastPresenceAt: old }));
+    assert.ok(closeReason({ configured: true, live: true, now, lastPresenceAt: old }));
     // Settings read failed: never close because of that alone.
-    assert.equal(closeReason({ configured: null, unreachable: false, now, lastPresenceAt: fresh }), null);
-    assert.ok(closeReason({ configured: null, unreachable: false, now, lastPresenceAt: old }));
+    assert.equal(closeReason({ configured: null, live: true, now, lastPresenceAt: fresh }), null);
+    assert.ok(closeReason({ configured: null, live: true, now, lastPresenceAt: old }));
 });
 
 function manager({ active, configured, entry }) {
@@ -27,7 +27,7 @@ function manager({ active, configured, entry }) {
     m._isKaraFunConfigured = async () => configured;
     const calls = { released: 0, stopped: 0 };
     m.connections.set('user-1', {
-        conn: { partyId: '240192', unreachableCount: 0, stop: async () => { calls.stopped++; }, ...entry?.conn },
+        conn: { partyId: '240192', linkState: 'live', stop: async () => { calls.stopped++; }, ...entry?.conn },
         cmdProcessor: { stop() {} },
         autoSort: { stop() {} },
         lease: { release: async () => { calls.released++; } },
@@ -47,7 +47,7 @@ test('tick: KaraFun disabled closes the connection immediately', async (t) => {
 
 test('tick: unreachable party without presence is closed immediately', async (t) => {
     t.mock.method(console, 'log', () => {});
-    const { m } = manager({ active: new Map(), configured: true, entry: { conn: { unreachableCount: 3 } } });
+    const { m } = manager({ active: new Map(), configured: true, entry: { conn: { linkState: 'gave_up' } } });
     await m.tick();
     assert.equal(m.connections.size, 0);
 });
