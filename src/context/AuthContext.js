@@ -6,20 +6,31 @@ import posthog from 'posthog-js';
 
 const AuthContext = createContext();
 
+// How long the initial "loading" state may last before the UI is told the connection is slow (see `slow` below).
+const SLOW_AFTER_MS = 6000;
+
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [userData, setUserData] = useState(null);
     const [twitchToken, setTwitchToken] = useState(null);
     const [isMasterAdmin, setIsMasterAdmin] = useState(false);
     const [loading, setLoading] = useState(true);
-    // supabase.auth.refreshSession() itself fires a new onAuthStateChange
-    // event unconditionally, every time it's called - without this guard,
-    // step 3 below calls refreshSession() on every fire, which fires a new
-    // event, which calls refreshSession() again, forever. Only needs to run
-    // once per browser session (the claim doesn't change again after that),
-    // so a ref (not React state, which is stale inside this closure) tracks
-    // whether it already ran.
-    const masterAdminClaimResolved = useRef(false);
+    const [slowTimerFired, setSlowTimerFired] = useState(false);
+    // The profile sync below (users row, admin claim, Twitch token) runs once per signed-in user per page load. Later
+    // onAuthStateChange events for the same user (TOKEN_REFRESHED every hour, SIGNED_IN again when a tab regains focus,
+    // the event refreshSession() itself fires) only carry a newer token, so they take a cheap path instead of
+    // re-running every request - during a server stall those repeated runs were what piled up. `syncedUid` is the
+    // user whose sync has started, `syncing` says it is still running.
+    const syncedUid = useRef(null);
+    const syncing = useRef(false);
+
+    // While the first session check is still pending after a few seconds, the UI can say so instead of showing a bare
+    // spinner. Nothing here ever signs anybody out: a slow or failing request never clears the stored session.
+    useEffect(() => {
+        if (!loading) return;
+        const id = setTimeout(() => setSlowTimerFired(true), SLOW_AFTER_MS);
+        return () => clearTimeout(id);
+    }, [loading]);
 
     useEffect(() => {
         if (!supabase) {
@@ -27,178 +38,187 @@ export function AuthProvider({ children }) {
             return;
         }
 
-        // Supabase-js deadlocks if any supabase.auth.* method (getSession,
-        // refreshSession, etc.) is awaited synchronously inside this callback -
-        // it internally serializes auth state-change processing, and a nested
-        // call blocks on a lock the SDK itself is still holding. Deferring the
-        // whole body with setTimeout(0) is the documented workaround (this
-        // handler calls getSession()/refreshSession() below).
+        // Fire-and-forget part of the sync: nothing on screen waits for these, so they must not hold the loading
+        // state while the server is slow.
+        const resolveTwitchToken = async (session) => {
+            // Resolve the Twitch token (private, encrypted at rest - see /api/twitch-token). RLS denies the client any
+            // access to private_twitch_tokens at all, so this route (service-role backed) is the only way back.
+            try {
+                const tokenRes = await fetch('/api/twitch-token', {
+                    headers: { Authorization: `Bearer ${session.access_token}` },
+                });
+                const tokenJson = await tokenRes.json();
+                if (tokenJson.accessToken) setTwitchToken(tokenJson.accessToken);
+            } catch (e) {
+                console.error('Error resolving Twitch token:', e);
+            }
+        };
+
+        const storeProviderToken = async (session) => {
+            // The Twitch OAuth provider token is only present on the SIGNED_IN event right after a fresh redirect back
+            // from Twitch, not on later session restores/refreshes.
+            setTwitchToken(session.provider_token);
+            try {
+                await fetch('/api/twitch-token', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+                    body: JSON.stringify({ accessToken: session.provider_token }),
+                });
+            } catch (e) {
+                console.error('Error storing Twitch token:', e);
+            }
+        };
+
+        const notifySignup = async (currentUser, upsertData, twitchUsername, status) => {
+            try {
+                await fetch('/api/notify-signup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userId: currentUser.id,
+                        userData: {
+                            twitchUsername,
+                            displayName: upsertData.display_name,
+                            photoURL: upsertData.photo_url,
+                            lastLogin: upsertData.last_login,
+                            status,
+                        },
+                    }),
+                });
+            } catch (notifyError) {
+                // Don't block login if notification fails
+                console.error('Failed to send Discord notification:', notifyError);
+            }
+        };
+
+        const syncProfile = async (event, session, currentUser) => {
+            console.log('Auth State: Active', currentUser.id);
+
+            // Master-admin claim resolution comes first, so the status written below already knows about it. Same
+            // "safe every login, no-op for everyone else" shape as before - see /api/set-admin-claim. The token only
+            // needs a forced refresh when the claim was granted just now and the current token does not carry it yet;
+            // for everyone else the refresh used to run on every page load and was a needless extra auth request.
+            let hasAdminClaim = currentUser.app_metadata?.is_master_admin === true;
+            if (!hasAdminClaim) {
+                try {
+                    const claimRes = await fetch('/api/set-admin-claim', {
+                        method: 'POST',
+                        headers: { Authorization: `Bearer ${session.access_token}` },
+                    });
+                    const claimJson = await claimRes.json().catch(() => ({}));
+                    if (claimJson.granted) {
+                        // Force-refresh to pick up the just-set app_metadata claim.
+                        const { data: refreshed } = await supabase.auth.refreshSession();
+                        hasAdminClaim = refreshed?.session?.user?.app_metadata?.is_master_admin === true;
+                    }
+                } catch (e) {
+                    console.error('Error resolving master-admin claim:', e);
+                }
+            }
+            setIsMasterAdmin(hasAdminClaim);
+
+            // Resolve whether this is a brand-new signup: the redirect flow has no "additional user info", so it is
+            // re-derived from whether a users row already exists.
+            // A failed read must not be mistaken for "no row yet" (that would treat a returning user as a new signup),
+            // so it throws and the catch in the event handler lets a later event retry the whole sync.
+            const { data: existingRow, error: existingError } = await supabase
+                .from('users')
+                .select('status, twitch_username')
+                .eq('id', currentUser.id)
+                .maybeSingle();
+            if (existingError) throw existingError;
+            const isNewUser = !existingRow;
+
+            // Supabase's built-in Twitch provider maps the Twitch identity to name/slug/nickname.
+            const twitchUsername = (currentUser.user_metadata?.name
+                || currentUser.user_metadata?.slug
+                || currentUser.user_metadata?.nickname
+                || '').toLowerCase();
+            // Only ever set status for a brand-new user - a returning broadcaster's status is left alone. The one
+            // exception is the master admin, but only once their JWT actually carries the is_master_admin claim: RLS
+            // only lets a non-'waiting' status through for that claim, never for a client-side username match.
+            let status = existingRow?.status || 'waiting';
+            if (hasAdminClaim) status = 'approved';
+
+            // Upsert the profile. The UNIQUE constraint on twitch_username replaces Firestore's separate lookup
+            // collection; twitch_username is only ever included for a brand new row, and RLS's enforce_users_update
+            // trigger locks it (and status) from a non-admin's later updates.
+            const upsertData = {
+                id: currentUser.id,
+                twitch_id: currentUser.user_metadata?.provider_id || currentUser.user_metadata?.sub,
+                display_name: currentUser.user_metadata?.full_name || currentUser.user_metadata?.name,
+                last_login: new Date().toISOString(),
+                status,
+            };
+            const photoURL = currentUser.user_metadata?.avatar_url || currentUser.user_metadata?.picture;
+            if (photoURL) upsertData.photo_url = photoURL;
+            if (isNewUser) upsertData.twitch_username = twitchUsername;
+
+            // supabase-js resolves with { error } on a PostgREST/RLS rejection instead of throwing. A failed upsert
+            // aborts the sync (the row may not exist yet) so the next auth event retries it.
+            const { error: upsertError } = await supabase.from('users').upsert(upsertData);
+            if (upsertError) throw upsertError;
+
+            resolveTwitchToken(session);
+            if (event === 'SIGNED_IN' && session?.provider_token) storeProviderToken(session);
+            // The username match only suppresses a notification here - it grants nothing.
+            if (isNewUser && twitchUsername !== 'sandschi') notifySignup(currentUser, upsertData, twitchUsername, status);
+
+            const { data: freshRow, error: freshError } = await supabase.from('users').select('*').eq('id', currentUser.id).single();
+            if (freshError) throw freshError;
+            console.log('User Profile:', freshRow?.twitch_username || 'NO_USERNAME');
+            setUserData(freshRow);
+            setUser(currentUser);
+            // Ties every event this session sends to a real person instead of an anonymous browser distinct_id - runs
+            // on every session restore, not just an interactive login, since onAuthStateChange fires for both.
+            posthog.identify(currentUser.id);
+        };
+
+        // Supabase-js deadlocks if any supabase.auth.* method (getSession, refreshSession, etc.) is awaited
+        // synchronously inside this callback - it internally serializes auth state-change processing, and a nested
+        // call blocks on a lock the SDK itself is still holding. Deferring the whole body with setTimeout(0) is the
+        // documented workaround (the sync below may call refreshSession()).
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
           setTimeout(async () => {
             const currentUser = session?.user ?? null;
-            if (currentUser) {
-                console.log('Auth State: Active', currentUser.id);
-
-                // 1. Resolve whether this is a brand-new signup. Firebase's
-                // signInWithPopup gave this for free via getAdditionalUserInfo;
-                // the redirect flow (confirmed plan decision) has no equivalent,
-                // so it's re-derived from whether a users row already exists -
-                // see migration plan §3.
-                const { data: existingRow } = await supabase
-                    .from('users')
-                    .select('status, twitch_username')
-                    .eq('id', currentUser.id)
-                    .maybeSingle();
-                const isNewUser = !existingRow;
-
-                // Twitch identity fields live under different keys than
-                // Firebase's OIDC integration used (profile.login /
-                // preferred_username) - Supabase's built-in Twitch provider
-                // maps them to name/slug/nickname instead (verified directly
-                // against a real login's identity_data).
-                const twitchUsername = (currentUser.user_metadata?.name
-                    || currentUser.user_metadata?.slug
-                    || currentUser.user_metadata?.nickname
-                    || '').toLowerCase();
-                // Only ever set status for a brand-new user - a returning
-                // broadcaster's status is left alone. The one exception is
-                // the master admin, but only once their JWT actually carries
-                // the is_master_admin claim (granted server-side by
-                // /api/set-admin-claim from their verified Twitch identity,
-                // step 3 below): RLS only lets a non-'waiting' status through
-                // for that claim, never for a client-side username match. On
-                // a first-ever login the row starts 'waiting' and flips to
-                // 'approved' on the re-entry that refreshSession() triggers
-                // right after the claim is granted.
-                const hasAdminClaim = currentUser.app_metadata?.is_master_admin === true;
-                let status = existingRow?.status || 'waiting';
-                if (hasAdminClaim) status = 'approved';
-
-                // 2. Upsert profile. The UNIQUE constraint on twitch_username
-                // (schema) replaces Firestore's separate usernames/{username}
-                // lookup collection entirely - no create-then-check dance
-                // needed. twitch_username is only ever included for a brand
-                // new row; RLS's enforce_users_update trigger locks it (and
-                // status) from a non-admin's later updates, matching
-                // the old Firestore rules' lock.
-                const upsertData = {
-                    id: currentUser.id,
-                    twitch_id: currentUser.user_metadata?.provider_id || currentUser.user_metadata?.sub,
-                    display_name: currentUser.user_metadata?.full_name || currentUser.user_metadata?.name,
-                    last_login: new Date().toISOString(),
-                    status,
-                };
-                const photoURL = currentUser.user_metadata?.avatar_url || currentUser.user_metadata?.picture;
-                if (photoURL) upsertData.photo_url = photoURL;
-                if (isNewUser) upsertData.twitch_username = twitchUsername;
-
-                // supabase-js resolves with { error } on a PostgREST/RLS
-                // rejection instead of throwing - the catch only covers
-                // network-level failures.
-                try {
-                    const { error: upsertError } = await supabase.from('users').upsert(upsertData);
-                    if (upsertError) console.error('Error syncing user profile:', upsertError);
-                } catch (e) {
-                    console.error('Error syncing user profile:', e);
-                }
-
-                // 3. Master-admin claim resolution: same "safe every login,
-                // no-op for everyone else" shape as before - see
-                // /api/set-admin-claim. Only ever attempted once per browser
-                // session (see masterAdminClaimResolved above) - otherwise
-                // refreshSession()'s own resulting event re-enters this whole
-                // handler and calls refreshSession() again indefinitely.
-                if (!masterAdminClaimResolved.current) {
-                    masterAdminClaimResolved.current = true;
-                    try {
-                        const { data: { session: currentSession } } = await supabase.auth.getSession();
-                        await fetch('/api/set-admin-claim', {
-                            method: 'POST',
-                            headers: { Authorization: `Bearer ${currentSession.access_token}` },
-                        });
-                        // Force-refresh to pick up a just-set app_metadata claim -
-                        // same reasoning as Firebase's getIdTokenResult(true).
-                        const { data: refreshed } = await supabase.auth.refreshSession();
-                        setIsMasterAdmin(refreshed?.session?.user?.app_metadata?.is_master_admin === true);
-                    } catch (e) {
-                        console.error('Error resolving master-admin claim:', e);
-                        setIsMasterAdmin(false);
-                    }
-                } else {
-                    setIsMasterAdmin(currentUser.app_metadata?.is_master_admin === true);
-                }
-
-                // 4. Resolve Twitch token (private, encrypted at rest - see
-                // /api/twitch-token). RLS denies the client any access to
-                // private_twitch_tokens at all, so this route (service-role
-                // backed) is the only way to get the decrypted value back.
-                try {
-                    const { data: { session: tokenSession } } = await supabase.auth.getSession();
-                    const tokenRes = await fetch('/api/twitch-token', {
-                        headers: { Authorization: `Bearer ${tokenSession.access_token}` },
-                    });
-                    const tokenJson = await tokenRes.json();
-                    if (tokenJson.accessToken) setTwitchToken(tokenJson.accessToken);
-                } catch (e) {
-                    console.error('Error resolving Twitch token:', e);
-                }
-
-                // 5. Store the Twitch OAuth provider token. Only present on
-                // the SIGNED_IN event right after a fresh redirect back from
-                // Twitch, not on later session restores/refreshes - mirrors
-                // Firebase's credential-only-on-signIn behavior.
-                if (event === 'SIGNED_IN' && session?.provider_token) {
-                    setTwitchToken(session.provider_token);
-                    try {
-                        await fetch('/api/twitch-token', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-                            body: JSON.stringify({ accessToken: session.provider_token }),
-                        });
-                    } catch (e) {
-                        console.error('Error storing Twitch token:', e);
-                    }
-                }
-
-                // Discord notification for new signups. The username match
-                // only suppresses a notification here - it grants nothing.
-                if (isNewUser && twitchUsername !== 'sandschi') {
-                    try {
-                        await fetch('/api/notify-signup', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                userId: currentUser.id,
-                                userData: {
-                                    twitchUsername,
-                                    displayName: upsertData.display_name,
-                                    photoURL: upsertData.photo_url,
-                                    lastLogin: upsertData.last_login,
-                                    status,
-                                },
-                            }),
-                        });
-                    } catch (notifyError) {
-                        console.error('Failed to send Discord notification:', notifyError);
-                        // Don't block login if notification fails
-                    }
-                }
-
-                const { data: freshRow } = await supabase.from('users').select('*').eq('id', currentUser.id).single();
-                console.log('User Profile:', freshRow?.twitch_username || 'NO_USERNAME');
-                setUserData(freshRow);
-                setUser(currentUser);
-                // Ties every event this session sends to a real person instead of an
-                // anonymous browser distinct_id - runs on every session restore, not
-                // just an interactive login, since onAuthStateChange fires for both.
-                posthog.identify(currentUser.id);
-            } else {
+            if (!currentUser) {
+                syncedUid.current = null;
+                syncing.current = false;
                 setIsMasterAdmin(false);
                 setUser(null);
                 setUserData(null);
                 setTwitchToken(null);
+                setLoading(false);
+                return;
             }
-            setLoading(false);
+
+            // Same user again (token refresh, tab focus): just adopt the newer session, unless the first sync is
+            // still running and will set these itself.
+            if (syncedUid.current === currentUser.id) {
+                // A redirect sign-in can deliver its INITIAL_SESSION before the SIGNED_IN that carries the Twitch
+                // provider token, so the token must still be stored from here.
+                if (event === 'SIGNED_IN' && session?.provider_token) storeProviderToken(session);
+                if (!syncing.current) {
+                    setIsMasterAdmin(currentUser.app_metadata?.is_master_admin === true);
+                    setUser(currentUser);
+                }
+                return;
+            }
+
+            syncedUid.current = currentUser.id;
+            syncing.current = true;
+            try {
+                await syncProfile(event, session, currentUser);
+            } catch (e) {
+                // A failed sync (server stall, network) must neither sign anybody out nor leave the spinner up for
+                // good: keep the session, let the next auth event retry the sync.
+                console.error('Error syncing signed-in user:', e);
+                syncedUid.current = null;
+                setUser(currentUser);
+            } finally {
+                syncing.current = false;
+                setLoading(false);
+            }
           }, 0);
         });
 
@@ -237,8 +257,11 @@ export function AuthProvider({ children }) {
         return supabase.auth.signOut();
     };
 
+    // True only while the first session check is still running after SLOW_AFTER_MS.
+    const slow = loading && slowTimerFired;
+
     return (
-        <AuthContext.Provider value={{ user, userData, twitchToken, isMasterAdmin, loading, loginWithTwitch, logout }}>
+        <AuthContext.Provider value={{ user, userData, twitchToken, isMasterAdmin, loading, slow, loginWithTwitch, logout }}>
             {children}
         </AuthContext.Provider>
     );

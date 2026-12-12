@@ -3,14 +3,15 @@
 import { useAuth } from '@/context/AuthContext';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSettingsData, SOUNDS } from '@/hooks/useSettingsData';
-import { Settings as SettingsIcon, Save, Send, XCircle, Sparkles, Move, Trash2 } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Send, XCircle, Sparkles, Move } from 'lucide-react';
 import Pane from './Pane';
 import Field from './Field';
 import ToolBtn from './ToolBtn';
+import SectionTabs from './SectionTabs';
 import ResizableBox from './ResizableBox';
 import ResizableWidth from './ResizableWidth';
 import DeleteAccountModal from './DeleteAccountModal';
-import { TREATMENTS, bevel, tiny, L } from './treatments';
+import { bevel, L } from './treatments';
 import Select from '@/components/ui/Select';
 import RangeSlider from '@/components/ui/RangeSlider';
 import ToggleSwitch from '@/components/ui/ToggleSwitch';
@@ -19,7 +20,6 @@ import MessageBubble from '@/components/overlay/MessageBubble';
 
 const FONTS = ['Inter', 'Roboto', 'Poppins', 'Montserrat', 'Oswald', 'Ubuntu', 'Raleway', 'Playfair Display', 'Bangers', 'Pacifico', 'Monoton', 'Press Start 2P'];
 const STYLES = [['classic', 'Classic'], ['glass', 'Glass'], ['neon', 'Neon'], ['minimal', 'Minimal'], ['bold', 'Bold'], ['cyberpunk', 'Cyber'], ['comic', 'Comic'], ['retro', 'Retro'], ['future', 'Future']];
-const TREATMENT_IDS = [['carbon', 'Carbon'], ['graphite', 'Graphite'], ['slate', 'Slate'], ['phosphor', 'Phosphor']];
 
 // MessageBubble is position:absolute (built for the full-screen overlay) so it
 // never contributes to a parent's layout size on its own, and measuring the
@@ -73,7 +73,19 @@ function ScaledBubblePreview({ message, settings, boxWidth, boxHeight }) {
     );
 }
 
-export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMasterAdmin, uiScale, setUiScale, activeSection = 'dashboard' }) {
+function DangerZone({ t, onDelete }) {
+    return (
+        <div style={{ border: '1px solid rgba(255,107,107,.5)', borderRadius: 12, background: 'rgba(255,107,107,.08)', padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 16 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+                <b style={{ color: t.danger, fontSize: 16 }}>Danger Zone</b>
+                <div style={{ fontSize: 14, color: t.dim }}>Permanently delete your account and all associated data.</div>
+            </div>
+            <button type="button" className="wp-btn wp-btn-danger wp-btn-sm" onClick={onDelete}>Delete My Account</button>
+        </div>
+    );
+}
+
+export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMasterAdmin, userRole, preview = false, activeSection = 'overlay', onSection }) {
     const { user, userData } = useAuth();
     const {
         effectiveUid, settings, updateSetting, updateAppearanceSetting,
@@ -103,103 +115,42 @@ export default function SettingsPane({ t, d, targetUid, isModeratorMode, isMaste
         });
         ro.observe(el);
         return () => ro.disconnect();
-    }, []);
+        // The preview box only exists in the broadcaster view's Overlay section; re-run when the view or section
+        // switches (e.g. leaving a role preview) so the box is measured and observed once it is there.
+    }, [userRole, activeSection]);
+
+    // Every signed-in role gets Settings > Account (so anyone can delete their own account); only a broadcaster (or
+    // the master admin) has the overlay and sound sections, because those are the channel owner's settings.
+    // The master admin can't delete their account, except in a "Preview as" (preview), where the dialog is inert.
+    if (userRole && userRole !== 'broadcaster') {
+        return (
+            <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: d.gutter }}>
+                <Pane t={t} d={d} icon={<SettingsIcon size={18} strokeWidth={1.8} />} title="Settings · Account">
+                    <DangerZone t={t} onDelete={() => setShowDeleteModal(true)} />
+                    <p className="wp-hint" style={{ margin: 0 }}>This deletes your own WidgetPunk account, not the channel you are visiting.</p>
+                </Pane>
+                <DeleteAccountModal t={t} open={showDeleteModal} preview={preview} onClose={() => setShowDeleteModal(false)} />
+            </div>
+        );
+    }
 
     return (
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: d.gutter }}>
             <Pane t={t} d={d} icon={<SettingsIcon size={13} />} title="Overlay Customization"
                 actions={<>
-                    {canHide && <ToolBtn t={t} icon={<XCircle size={12} />} onClick={hideOverlay}>Hide</ToolBtn>}
-                    <ToolBtn t={t} icon={<Send size={12} />} onClick={() => sendTestOverlay(false)}>Test</ToolBtn>
-                    <ToolBtn t={t} icon={<Send size={12} />} onClick={() => sendTestOverlay(true)}>Send ∞</ToolBtn>
-                    <ToolBtn t={t} icon={<Save size={12} />} primary onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</ToolBtn>
+                    {activeSection === 'overlay' && canHide && <ToolBtn t={t} icon={<XCircle size={12} />} onClick={hideOverlay}>Hide</ToolBtn>}
+                    {activeSection === 'overlay' && <ToolBtn t={t} icon={<Send size={12} />} onClick={() => sendTestOverlay(false)}>Test</ToolBtn>}
+                    {activeSection === 'overlay' && <ToolBtn t={t} icon={<Send size={12} />} onClick={() => sendTestOverlay(true)}>Send ∞</ToolBtn>}
+                    {activeSection !== 'account' && <ToolBtn t={t} icon={<Save size={12} />} primary onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</ToolBtn>}
                 </>}>
+                <SectionTabs active={activeSection} onChange={onSection || (() => { })} />
 
-                {activeSection === 'dashboard' && <>
-                <Field t={t} label="Appearance" hint="Applies to this dashboard immediately — your stream overlay is unaffected.">
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8 }}>
-                        {TREATMENT_IDS.map(([id, label]) => {
-                            const th = TREATMENTS[id], on = settings.dashboardTreatment === id;
-                            return (
-                                <button key={id} onClick={() => updateAppearanceSetting('dashboardTreatment', id)}
-                                    style={{
-                                        padding: 0, appearance: 'none', cursor: 'pointer', textAlign: 'left', overflow: 'hidden',
-                                        border: `1px solid ${on ? t.accent : t.hair}`, background: 'transparent',
-                                        boxShadow: on && t.glow ? '0 0 14px -2px rgba(7,252,3,.45)' : 'none', ...bevel(t)
-                                    }}>
-                                    <span style={{ display: 'block', height: 34, background: th.app, borderBottom: `1px solid ${th.edge}`, position: 'relative' }}>
-                                        <span style={{ position: 'absolute', inset: '5px 5px auto 5px', height: 7, background: th.chrome, borderBottom: `1px solid ${th.edge}` }} />
-                                        <span style={{ position: 'absolute', left: 5, bottom: 5, width: 12, height: 12, background: th.pane, border: `1px solid ${th.hair}` }} />
-                                        <span style={{ position: 'absolute', left: 21, bottom: 5, right: 5, height: 12, background: th.pane, border: `1px solid ${th.hair}` }} />
-                                        <span style={{ position: 'absolute', right: 7, top: 8, width: 5, height: 5, borderRadius: '50%', background: th.accent }} />
-                                    </span>
-                                    <span style={{ display: 'block', padding: '6px 8px', fontFamily: 'var(--font-sans)', fontSize: 11.5, fontWeight: 600, color: on ? t.accent : t.dim }}>{label}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </Field>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: d.gap }}>
-                    <Field t={t} label="Navigation">
-                        <div style={{ display: 'flex', gap: 1 }}>
-                            {[['tabs', 'Tabs'], ['rail', 'Icon rail'], ['list', 'Sidebar']].map(([id, label]) => (
-                                <button key={id} onClick={() => updateAppearanceSetting('dashboardNav', id)}
-                                    style={{
-                                        flex: 1, height: 30, appearance: 'none', cursor: 'pointer', border: `1px solid ${settings.dashboardNav === id ? t.accent : t.hair}`,
-                                        background: settings.dashboardNav === id ? (t.glow ? 'rgba(7,252,3,.1)' : t.inset) : 'transparent',
-                                        color: settings.dashboardNav === id ? t.accent : t.dim, fontFamily: 'var(--font-sans)', fontSize: 12, fontWeight: 600, ...bevel(t)
-                                    }}>{label}</button>
-                            ))}
-                        </div>
-                    </Field>
-                    <Field t={t} label="Density">
-                        <div style={{ display: 'flex', gap: 1 }}>
-                            {[['compact', 'Compact'], ['comfortable', 'Comfortable']].map(([id, label]) => (
-                                <button key={id} onClick={() => updateAppearanceSetting('dashboardDensity', id)}
-                                    style={{
-                                        flex: 1, height: 30, appearance: 'none', cursor: 'pointer', border: `1px solid ${settings.dashboardDensity === id ? t.accent : t.hair}`,
-                                        background: settings.dashboardDensity === id ? (t.glow ? 'rgba(7,252,3,.1)' : t.inset) : 'transparent',
-                                        color: settings.dashboardDensity === id ? t.accent : t.dim, fontFamily: 'var(--font-sans)', fontSize: 12, fontWeight: 600, ...bevel(t)
-                                    }}>{label}</button>
-                            ))}
-                        </div>
-                    </Field>
-                </div>
-                <Field t={t} label="UI Scale" hint="Zooms the whole dashboard for legibility — this is a per-browser preference, not shared with mods or saved to your channel.">
-                    <div style={{ display: 'flex', gap: 1 }}>
-                        {[100, 110, 125, 150].map(pct => (
-                            <button key={pct} onClick={() => setUiScale && setUiScale(pct)}
-                                style={{
-                                    flex: 1, height: 30, appearance: 'none', cursor: 'pointer', border: `1px solid ${uiScale === pct ? t.accent : t.hair}`,
-                                    background: uiScale === pct ? (t.glow ? 'rgba(7,252,3,.1)' : t.inset) : 'transparent',
-                                    color: uiScale === pct ? t.accent : t.dim, fontFamily: 'var(--font-sans)', fontSize: 12, fontWeight: 600, ...bevel(t)
-                                }}>{pct}%</button>
-                        ))}
-                    </div>
-                </Field>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: d.gap }}>
-                    <ToggleSwitch t={t} checked={settings.dashboardMenubar} onChange={v => updateAppearanceSetting('dashboardMenubar', v)} label="Show Menu Bar" description="Keep every action reachable from File, Overlay, Chat, Window and Help." />
-                    <ToggleSwitch t={t} checked={settings.dashboardStatusbar} onChange={v => updateAppearanceSetting('dashboardStatusbar', v)} label="Show Status Bar" description="Connection, latency, queue depth and overlay visibility along the bottom edge." />
-                </div>
-
-                {/* Hidden in Host Mode (this deletes the signed-in person's own
-                    account, not whichever channel is currently being viewed)
-                    and for the master admin (see DeleteAccountModal/route -
-                    that account can't self-delete without stranding the app). */}
-                {!isModeratorMode && !isMasterAdmin && (
-                    <div style={{ padding: 12, border: '1px solid var(--danger)', background: 'rgba(239,68,68,.06)', display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, fontWeight: 700, color: 'var(--danger)' }}>Danger Zone</div>
-                            <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: t.faint }}>Permanently delete your account and all associated data.</div>
-                        </div>
-                        <button type="button" onClick={() => setShowDeleteModal(true)} style={{
-                            display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', flex: 'none', appearance: 'none', cursor: 'pointer',
-                            border: '1px solid var(--danger)', background: 'transparent', color: 'var(--danger)',
-                            fontFamily: 'var(--font-sans)', fontSize: 12, fontWeight: 600, ...bevel(t),
-                        }}>
-                            <Trash2 size={13} />Delete My Account
-                        </button>
-                    </div>
+                {activeSection === 'account' && <>
+                {/* Not for the master admin (see DeleteAccountModal/route - that account can't self-delete without stranding the app). */}
+                {!isMasterAdmin ? (
+                    <DangerZone t={t} onDelete={() => setShowDeleteModal(true)} />
+                ) : (
+                    <p className="wp-hint" style={{ margin: 0 }}>The master admin account cannot be deleted.</p>
                 )}
                 </>}
 

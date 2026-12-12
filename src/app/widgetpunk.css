@@ -1,0 +1,358 @@
+/*
+ * WidgetPunk design foundation, ported from the WidgetPunk app (src/app/globals.css).
+ * One dark look, slanted shapes. Everything is scoped to `.wp-app` (tokens) or `.wp-*` (components), so the
+ * overlay, the legal pages and the landing page keep rendering exactly as before until they are converted.
+ */
+
+/* Punk Kid has blank glyphs for umlauts, the sharp s and the digit 0. Leaving them out of unicode-range lets the browser
+   draw them with the next font of the stack (Saira), so titles with umlauts and numbers with a zero stay readable. */
+@font-face {
+  font-family: "Punk Kid";
+  src: url("./fonts/punk-kid.ttf") format("truetype");
+  font-display: swap;
+  unicode-range: U+0000-002F, U+0031-00C3, U+00C5-00D5, U+00D7-00DB, U+00DD-00DE, U+00E0-00E3, U+00E5-00F5, U+00F7-00FB, U+00FD-10FFFF;
+}
+
+/* Saira (UI text) and JetBrains Mono (code), both SIL OFL, variable fonts kept in the repo (no build-time fetch). */
+@font-face { font-family: "Saira"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("./fonts/saira-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Saira"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("./fonts/saira-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Saira"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("./fonts/saira-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Saira"; font-style: italic; font-weight: 100 900; font-display: swap; src: url("./fonts/saira-italic-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "Saira"; font-style: italic; font-weight: 100 900; font-display: swap; src: url("./fonts/saira-italic-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Saira"; font-style: italic; font-weight: 100 900; font-display: swap; src: url("./fonts/saira-italic-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url("./fonts/jetbrains-mono-cyrillic-ext.woff2") format("woff2"); unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url("./fonts/jetbrains-mono-cyrillic.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url("./fonts/jetbrains-mono-greek.woff2") format("woff2"); unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url("./fonts/jetbrains-mono-vietnamese.woff2") format("woff2"); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url("./fonts/jetbrains-mono-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url("./fonts/jetbrains-mono-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+.wp-app {
+  color-scheme: dark;
+
+  /* colours */
+  --background: #0c0c0c;
+  --surface: #151515;
+  --surface-2: #1e1e1e;
+  --ghost-fill: #2a2a2a;
+  --border: #2c2c2c;
+  --border-strong: #6a6a6a;
+  --foreground: #f4f4f2;
+  --muted: #b0b0aa;
+  --brand: #07fc03;
+  --brand-ink: #04240a;
+  --spark: #ff2e93;
+  --danger: #ff6b6b;
+  --danger-ink: #2a0a0a;
+  --warning: #f5c542;
+  --info: #6bb8ff;
+  --disabled: #707070;
+  --scrim: #050505;
+
+  /* slant: buttons and fields 7deg, cards 4 / 3 / 2.5deg */
+  --sk: -7deg;
+  --cs: 0deg; /* slant of the card around an element; buttons and fields subtract it so they keep -7deg overall */
+
+  --radius-field: 6px;
+  --radius-card: 12px;
+  --radius-dialog: 16px;
+
+  --dur-hover: 250ms;
+  --dur-kurz: 400ms;
+  --ease-aus: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* fonts: everything inside the app chrome uses Saira, code uses JetBrains Mono */
+  --font-sans: "Saira", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Punk Kid", "Saira", system-ui, sans-serif;
+
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+/* Titles use Punk Kid, which only has one weight and is unreadable below about 24px: small headings take Saira bold. */
+.wp-app .font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+.wp-app .font-display:is(.text-xs, .text-sm, .text-base, .text-lg, .text-xl) {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.wp-app a:focus-visible,
+.wp-app button:focus-visible,
+.wp-app input:focus-visible,
+.wp-app select:focus-visible,
+.wp-app textarea:focus-visible,
+.wp-app summary:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* ---------- buttons: square, slanted, an offset contour behind ---------- */
+.wp-btn,
+.wp-btn-ghost,
+.wp-btn-danger {
+  --o: var(--spark); /* contour colour */
+  --f: var(--brand); /* fill */
+  --t: var(--brand-ink); /* text */
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--t);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  /* room for the contour that sticks out to the lower right, so neighbours do not run into it */
+  margin: 0 6px 6px 0;
+  transform: skewX(calc(var(--sk) - var(--cs)));
+}
+:is(.wp-btn, .wp-btn-ghost).sp { margin: 0 8px 8px 0; }
+.wp-btn::before, .wp-btn-ghost::before, .wp-btn-danger::before,
+.wp-btn::after, .wp-btn-ghost::after, .wp-btn-danger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.wp-btn::before, .wp-btn-ghost::before, .wp-btn-danger::before {
+  box-sizing: border-box;
+  border: 2px solid var(--o);
+  transform: translate(6px, 6px);
+  transition: transform var(--dur-hover) var(--ease-aus);
+}
+.wp-btn::after, .wp-btn-ghost::after, .wp-btn-danger::after { background: var(--f); }
+.wp-btn:hover::before, .wp-btn-ghost:hover::before, .wp-btn-danger:hover::before { transform: translate(2px, 2px); }
+
+.wp-btn-ghost { --f: var(--ghost-fill); --t: var(--foreground); transition: color var(--dur-hover) var(--ease-aus); }
+.wp-btn-ghost::after { box-shadow: inset 0 0 0 1px var(--border-strong); transition: box-shadow var(--dur-hover) var(--ease-aus); }
+.wp-btn-ghost:is(:hover, .on) { color: var(--spark); }
+.wp-btn-ghost:is(:hover, .on)::after { box-shadow: inset 0 0 0 1px var(--spark); }
+.wp-btn-danger { --o: var(--danger); --f: var(--danger); --t: var(--danger-ink); }
+
+/* special buttons (class "sp"): a filled magenta block with a dark gap instead of the contour */
+:is(.wp-btn, .wp-btn-ghost).sp::before { border: 0; background: var(--spark); transform: translate(8px, 8px); }
+.wp-btn.sp::after { box-shadow: 0 0 0 3px var(--background); }
+.wp-btn-ghost.sp::after { box-shadow: inset 0 0 0 1px var(--border-strong), 0 0 0 3px var(--background); }
+.wp-btn-ghost.sp:hover::after { box-shadow: inset 0 0 0 1px var(--spark), 0 0 0 3px var(--background); }
+:is(.wp-btn, .wp-btn-ghost).sp:hover::before { transform: translate(3px, 3px); }
+
+.wp-btn-sm { min-height: 40px; padding: 0 16px; font-size: 14px; }
+.wp-btn-lg { min-height: 56px; padding: 0 44px; font-size: 18px; }
+
+:is(.wp-btn, .wp-btn-ghost, .wp-btn-danger):is(:disabled, [aria-disabled="true"]) {
+  --o: var(--border);
+  --f: var(--surface-2);
+  --t: var(--disabled);
+  cursor: not-allowed;
+}
+:is(.wp-btn, .wp-btn-ghost, .wp-btn-danger):is(:disabled, [aria-disabled="true"])::after { box-shadow: none; }
+:is(.wp-btn, .wp-btn-ghost, .wp-btn-danger):is(:disabled, [aria-disabled="true"]):hover::before { transform: translate(6px, 6px); }
+
+/* icon button (close, arrows): 44 x 44 */
+.wp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface-2);
+  color: var(--foreground);
+  cursor: pointer;
+  transform: skewX(calc(var(--sk) - var(--cs)));
+  transition: border-color var(--dur-hover) var(--ease-aus), color var(--dur-hover) var(--ease-aus);
+}
+.wp-icon-btn:hover { border-color: var(--spark); color: var(--spark); }
+.wp-icon-btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+/* small row action (chat row: Queue, infinity, Show): slanted like the buttons, the label is turned back */
+.wp-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transform: skewX(var(--sk));
+  transition: border-color var(--dur-hover) var(--ease-aus), color var(--dur-hover) var(--ease-aus);
+}
+.wp-mini > span { display: inline-flex; align-items: center; gap: 6px; transform: skewX(calc(-1 * var(--sk))); }
+.wp-mini:hover { border-color: var(--spark); color: var(--spark); }
+.wp-mini.go { border-color: var(--brand); color: var(--brand); }
+.wp-mini.go:hover { border-color: var(--spark); color: var(--spark); }
+.wp-mini.warn { border-color: var(--danger); color: var(--danger); }
+.wp-mini:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- fields ---------- */
+.wp-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface-2);
+  color: var(--foreground);
+  font: inherit;
+  outline: none;
+  transform: skewX(calc(var(--sk) - var(--cs)));
+  transition: border-color var(--dur-hover) var(--ease-aus), box-shadow var(--dur-hover) var(--ease-aus);
+}
+textarea.wp-input { padding: 10px 12px; }
+select.wp-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b0b0aa' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+}
+.wp-input::placeholder { color: var(--disabled); }
+.wp-input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent); }
+.wp-input[aria-invalid="true"] { border-color: var(--danger); }
+
+.wp-label { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.wp-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.wp-hint { font-size: 12px; color: var(--muted); }
+
+/* checkbox and radio: real inputs, drawn as slanted boxes. Markup: label.wp-cb > input + span.box(svg) + span */
+.wp-cb { position: relative; display: flex; align-items: flex-start; gap: 12px; min-height: 32px; cursor: pointer; font-size: 14px; color: var(--foreground); }
+.wp-cb input { position: absolute; top: 2px; width: 24px; height: 24px; margin: 0; opacity: 0; cursor: pointer; }
+.wp-cb .box { position: relative; isolation: isolate; display: grid; flex: 0 0 24px; width: 24px; height: 24px; margin-top: 2px; place-items: center; }
+.wp-cb .box::before { content: ""; position: absolute; inset: 0; z-index: -1; box-sizing: border-box; border: 2px solid var(--border-strong); border-radius: 3px; background: var(--surface-2); transform: skewX(var(--sk)); }
+.wp-cb .box svg { display: none; width: 14px; height: 14px; color: var(--brand-ink); }
+.wp-cb input:checked + .box::before { border-color: var(--brand-ink); background: var(--brand); }
+.wp-cb input:checked + .box svg { display: block; }
+.wp-cb input:focus-visible + .box::before { outline: 2px solid var(--brand); outline-offset: 2px; }
+.wp-cb:hover .box::before { border-color: var(--spark); }
+
+/* ---------- messages: one box for everything (error red role=alert, success green and note magenta role=status) ---------- */
+.wp-msg { --c: var(--spark); padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); border-radius: var(--radius-card); background: color-mix(in srgb, var(--c) 8%, transparent); color: var(--c); font-size: 14px; }
+.wp-msg-error { --c: var(--danger); border-color: color-mix(in srgb, var(--c) 50%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); }
+.wp-msg-ok { --c: var(--brand); }
+.wp-msg-note { --c: var(--spark); }
+
+/* status pill: dot plus text */
+.wp-pill {
+  --c: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.wp-pill::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--c); }
+.wp-pill.g::before { background: var(--brand); box-shadow: 0 0 8px var(--brand); }
+.wp-pill.r::before { background: var(--danger); }
+.wp-pill.y::before { background: var(--warning); }
+.wp-pill.m::before { background: var(--spark); }
+
+.wp-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 1px solid var(--border-strong); border-radius: 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.wp-badge.g { border-color: var(--brand); color: var(--brand); }
+.wp-badge.m { border-color: var(--spark); color: var(--spark); }
+.wp-badge.y { border-color: var(--warning); color: var(--warning); }
+.wp-badge.r { border-color: var(--danger); color: var(--danger); }
+
+/* ---------- cards: sheared as a whole, the text inside is turned back so it stands straight ---------- */
+.wp-card { --cs: -4deg; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); transform: skewX(var(--cs)); }
+.wp-card-3 { --cs: -3deg; }
+.wp-card-lg { border-radius: var(--radius-dialog); }
+.wp-card-dialog { --cs: -2.5deg; border-color: var(--border-strong); border-radius: var(--radius-dialog); box-shadow: 0 24px 48px rgb(0 0 0 / 0.6); }
+.wp-card .wp-card { --cs: inherit; transform: none; }
+.wp-card
+  :is(p, h1, h2, h3, h4, label, li, dt, dd, th, td, summary, pre, legend, code, small, a:not([class*="wp-btn"])):not(
+    :is(p, h1, h2, h3, h4, label, li, dt, dd, th, td, summary, pre, legend, button, select, textarea, [class*="wp-btn"]) *
+  ),
+.wp-card > span {
+  transform: skewX(calc(-1 * var(--cs)));
+}
+.wp-glow { box-shadow: 0 0 40px rgba(7, 252, 3, 0.08); }
+
+/* ---------- top bar ---------- */
+.wp-hdr { flex: none; background: var(--surface); border-bottom: 1px solid var(--border); }
+.wp-hdr-r1 { display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 20px; }
+.wp-tabs-wrap { display: flex; align-items: stretch; gap: 2px; padding: 0 12px; height: 46px; border-top: 1px solid #232323; }
+.wp-tabs { display: flex; flex: 1 1 auto; min-width: 0; align-items: stretch; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.wp-tabs::-webkit-scrollbar { display: none; }
+/* menu entry: upright italic text; the active entry gets a slightly lighter background with the 3px green line at its foot, both sheared -7deg (the text is not) */
+.wp-nav-link { position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; background: none; white-space: nowrap; font: inherit; font-size: 15px; font-weight: 500; color: var(--muted); cursor: pointer; transition: color var(--dur-hover) var(--ease-aus); }
+.wp-nav-link:hover { color: var(--foreground); }
+.wp-nav-link[aria-current="page"] { color: var(--brand); font-weight: 600; }
+.wp-nav-link::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(var(--sk)); border-bottom: 3px solid transparent; background: transparent; pointer-events: none; }
+.wp-nav-link[aria-current="page"]::before { border-bottom-color: var(--brand); background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.wp-nav-sep { flex: 1 1 auto; min-width: 8px; }
+.wp-nav-admin { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--border); }
+.wp-more { position: relative; flex: none; }
+.wp-more-menu { position: absolute; right: 0; top: 100%; z-index: 40; max-height: calc(100vh - 72px); overflow-y: auto; min-width: 200px; padding: 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-field); background: var(--surface); box-shadow: 0 16px 32px rgb(0 0 0 / 0.6); display: flex; flex-direction: column; }
+.wp-more-menu .wp-nav-link { min-height: 40px; }
+
+/* ---------- panes of the dashboard ---------- */
+.wp-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.wp-pane-h { display: flex; flex: none; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--border); }
+.wp-pane-h h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.wp-pane-b { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.wp-av { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: 13px; font-weight: 700; color: var(--background); overflow: hidden; }
+.wp-msg-row { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #232323; }
+.wp-msg-row:hover { background: #1a1a1a; }
+.wp-stage { position: relative; min-height: 130px; border: 1px solid var(--border); border-radius: 6px; background: #0c0c0c radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px) 0 0 / 14px 14px; overflow: hidden; }
+
+/* scrollbars inside the app */
+.wp-app ::-webkit-scrollbar { width: 8px; height: 8px; }
+.wp-app ::-webkit-scrollbar-track { background: transparent; }
+.wp-app ::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, 0.12); border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wp-btn::before, .wp-btn-ghost::before, .wp-btn-danger::before { transition: none; }
+}
+
+/* On/off switch (components/ui/ToggleSwitch.js): same element as OnOffSwitch + .wp-seg in the widgetpunk app. Two
+   entries in a frame slanted by --sk, one highlight (brand at 12%) under the active one; the text stays upright. */
+.wp-onoff { position: relative; isolation: isolate; display: inline-flex; gap: 4px; flex: none; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); transform: skewX(-7deg); }
+.wp-onoff-mark { position: absolute; left: 4px; top: 4px; bottom: 4px; width: 48px; z-index: -1; border-radius: 6px; background: color-mix(in srgb, var(--brand) 12%, transparent); transition: translate 500ms cubic-bezier(0.45, 0, 0.2, 1); }
+.wp-onoff[data-on="false"] .wp-onoff-mark { translate: 52px 0; }
+.wp-onoff > button { appearance: none; border: 0; background: transparent; cursor: pointer; min-width: 48px; min-height: 32px; padding: 0 14px; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 500; color: var(--muted); transition: color 250ms cubic-bezier(0.4, 0, 0.2, 1); }
+.wp-onoff > button > span { display: inline-block; transform: skewX(7deg); }
+.wp-onoff > button:hover { color: var(--foreground); }
+.wp-onoff > button[aria-pressed="true"] { font-weight: 600; color: var(--brand); }
+.wp-onoff > button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .wp-onoff-mark, .wp-onoff > button { transition: none; } }
+
+/* Range slider: 6px track filled up to --fill, slanted square thumb. */
+.wp-app .wp-range { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 10px 0 6px; border-radius: 3px; cursor: pointer; background: linear-gradient(to right, var(--brand) var(--fill, 0%), #2c2c2c var(--fill, 0%)); }
+.wp-app .wp-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 16px; border-radius: 2px; border: 0; background: var(--foreground); transform: skewX(-7deg); }
+.wp-app .wp-range::-moz-range-thumb { width: 12px; height: 16px; border-radius: 2px; border: 0; background: var(--foreground); transform: skewX(-7deg); }
+.wp-app .wp-range:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; }

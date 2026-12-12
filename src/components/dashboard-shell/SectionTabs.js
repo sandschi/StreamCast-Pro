@@ -1,27 +1,16 @@
 'use client';
 
-import { L } from './treatments';
+export const SETTINGS_SECTIONS = [['overlay', 'Overlay'], ['sound', 'Sound and Media'], ['account', 'Account']];
 
-export const SETTINGS_SECTIONS = [['dashboard', 'Dashboard'], ['overlay', 'Overlay appearance'], ['sound', 'Sound & integrations']];
-
-// Real tabs — flat background, a 2px accent bar on top of the active item
-// instead of a full border box — the same visual language as the
-// dashboard's own top nav (NavTabStrip.js), sized to sit inline in the
-// workspace header row rather than as a block of its own.
-export default function SectionTabs({ t, sections = SETTINGS_SECTIONS, active, onChange }) {
+// Sub-tabs at the top of the Settings panel: pills, the active one outlined in green (per the approved board).
+export default function SectionTabs({ sections = SETTINGS_SECTIONS, active, onChange }) {
     return (
-        <div style={{ flex: 'none', display: 'flex', alignItems: 'stretch', height: '100%', gap: 1 }}>
+        <div role="tablist" aria-label="Settings sections" style={{ flex: 'none', display: 'flex', gap: 8, borderBottom: '1px solid #2c2c2c', paddingBottom: 12 }}>
             {sections.map(([id, label]) => {
                 const on = active === id;
                 return (
-                    <button key={id} onClick={() => onChange(id)}
-                        style={{
-                            display: 'flex', alignItems: 'center', padding: '0 12px', appearance: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
-                            borderLeft: `1px solid ${on ? t.hair : 'transparent'}`, borderRight: `1px solid ${on ? t.hair : 'transparent'}`,
-                            borderTop: `2px solid ${on ? t.accent : 'transparent'}`, borderBottom: 'none',
-                            background: on ? t.pane : 'transparent', color: on ? t.text : t.dim,
-                            fontFamily: 'var(--font-sans)', fontSize: 12.5, fontWeight: on ? 700 : 500,
-                        }}>{L(t, label)}</button>
+                    <button key={id} type="button" role="tab" aria-selected={on} className="wp-pill" onClick={() => onChange(id)}
+                        style={{ cursor: 'pointer', font: 'inherit', fontSize: 13, ...(on ? { borderColor: '#07fc03', color: '#07fc03' } : {}) }}>{label}</button>
                 );
             })}
         </div>

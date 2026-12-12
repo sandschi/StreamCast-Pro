@@ -17,7 +17,7 @@ import RangeSlider from '@/components/ui/RangeSlider';
 import Avatar from '@/components/ui/Avatar';
 
 const THEMES = ['classic', 'glass', 'neon', 'minimal', 'cyberpunk', 'retro', 'comic', 'future'];
-const row = (t) => ({ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderBottom: `1px solid ${t.hair}` });
+const row = () => ({ display: 'flex', alignItems: 'center', gap: 10, minHeight: 48, padding: '6px 16px', borderBottom: '1px solid #232323' });
 const btnRow = { display: 'flex', gap: 6, flex: 'none' };
 
 // Position sliders write to Firestore on every tick otherwise (dozens of
@@ -49,7 +49,14 @@ function useDebouncedSetting(propValue, onCommit) {
     return [value, handleChange];
 }
 
-export default function KaraFunPane({ t, d, targetUid, user, userRole, userSettings, karaFun, chat, isMasterAdmin }) {
+// `preview` (master admin, Beta only, lib/previewAs.js): every action of the KaraFun hook and the mod request actions
+// is switched off, so looking at this tab as a mod can't send a command to the real party or change real rows.
+const noop = () => { };
+
+export default function KaraFunPane({ t, d, targetUid, user, userRole, userSettings, karaFun: realKaraFun, chat, isMasterAdmin, preview = false }) {
+    const karaFun = preview
+        ? Object.fromEntries(Object.entries(realKaraFun).map(([k, v]) => [k, typeof v === 'function' ? noop : v]))
+        : realKaraFun;
     const {
         queueData, connected, tempPartyId, setTempPartyId, isSavingId, partyId,
         handleSavePartyId, handleToggleSetting, handleShowNowPlaying, handleHideNowPlaying,
@@ -60,10 +67,11 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
     // karaokeEnabled separately below, not folded into the karafunEnabled
     // guard further down, since a broadcaster can run the KaraFun overlay
     // without ever opening viewer requests at all.
+    const realData = useKaraokeData({ targetUid, user, userRole });
     const {
         requests, rotationOrder, fullRotationOrder, rotationMembers, permissions, nameFor,
         modDecline, modForcePublic, setRotationOrder,
-    } = useKaraokeData({ targetUid, user, userRole });
+    } = preview ? { ...realData, modDecline: noop, modForcePublic: noop, setRotationOrder: noop } : realData;
 
     const [queueX, setQueueX] = useDebouncedSetting(userSettings?.karafunQueuePosX ?? 5, v => handleToggleSetting('karafunQueuePosX', v));
     const [queueY, setQueueY] = useDebouncedSetting(userSettings?.karafunQueuePosY ?? 5, v => handleToggleSetting('karafunQueuePosY', v));
@@ -183,8 +191,8 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
 
     if (!userSettings?.karafunEnabled) {
         return (
-            <Pane t={t} d={d} icon={<Music size={13} />} title="Song Queue">
-                <EmptyState icon={<Music size={32} />} title="KaraFun integration is disabled." hint="Enable it from Overlay Customization to track your party's queue." />
+            <Pane t={t} d={d} icon={<Music size={18} strokeWidth={1.8} />} title="Song Queue">
+                <EmptyState size="lg" icon={<Music size={26} strokeWidth={1.8} />} title="KaraFun is disabled" hint="Enable it in Settings, tab Sound and media, to track your party queue." />
             </Pane>
         );
     }
@@ -193,26 +201,28 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
 
     return (
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: d.gutter }}>
-            <Pane t={t} d={d} icon={<Music size={13} />} title={partyId ? `Song Queue · Party ${partyId}` : 'Song Queue'} flush>
+            <Pane t={t} d={d} icon={<Music size={18} strokeWidth={1.8} />} title={partyId ? `Song Queue · Party ${partyId}` : 'Song Queue'} flush
+                actions={partyId ? <span style={{ fontSize: 12, color: t.faint }}>{(queueData?.upcoming || []).length} song{(queueData?.upcoming || []).length === 1 ? '' : 's'}</span> : null}>
                 {!partyId ? (
-                    <EmptyState icon={<Music size={32} />} title="No Party ID set." hint="Save your KaraFun Party ID in the panel on the right to start tracking the queue." />
+                    <EmptyState size="lg" icon={<Music size={26} strokeWidth={1.8} />} title="No Party ID set" hint="Save your KaraFun Party ID in the panel on the right to start tracking the queue." />
+                ) : !connected && !queueData?.currentSong && upcoming.length === 0 ? (
+                    <EmptyState size="lg" icon={<Music size={26} strokeWidth={1.8} />} title="Party unreachable" hint="Make sure the KaraFun app is open and the Remote is connected." />
                 ) : (
                     // One wrapper so this is Pane's only flush child — Pane's own content
                     // gap would otherwise land between every row (on top of each row's
                     // own divider below it), pushing each row's content down unevenly.
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        <div style={{ padding: d.pad, borderBottom: `1px solid ${t.edge}`, background: t.inset }}>
-                            <div style={{ ...tiny(t), color: t.faint }}>{L(t, 'Now playing')}</div>
+                        <div style={{ padding: '18px 16px', borderBottom: `1px solid ${t.hair}`, background: 'linear-gradient(90deg, rgba(7,252,3,.08), transparent)' }}>
+                            <span className="wp-badge g">Now playing</span>
                             {queueData?.currentSong ? (
                                 <>
-                                    <div style={{ marginTop: 6, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-                                        <span style={{ fontFamily: 'var(--font-sans)', fontSize: 17, fontWeight: 800, color: t.text }}>{queueData.currentSong.title}</span>
-                                        <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, color: t.dim }}>{queueData.currentSong.artist}</span>
+                                    <div className="font-display" style={{ marginTop: 8, fontSize: 26, lineHeight: '30px', color: t.text }}>{queueData.currentSong.title}</div>
+                                    <div style={{ color: t.dim, fontSize: 14 }}>
+                                        {queueData.currentSong.artist}{queueData.currentSong.singer ? ` · sung by ${queueData.currentSong.singer}` : ''}
                                     </div>
-                                    {queueData.currentSong.singer && <div style={{ marginTop: 4, fontFamily: MONO, fontSize: 11, color: t.accent }}>{L(t, `Sung by @${queueData.currentSong.singer}`)}</div>}
                                 </>
                             ) : (
-                                <div style={{ marginTop: 6, fontFamily: 'var(--font-sans)', fontSize: 13, color: t.faint }}>
+                                <div style={{ marginTop: 8, fontSize: 14, color: t.faint }}>
                                     {queueData?.playState === 'infoscreen' ? 'Waiting for a song to start…' : !connected ? 'Party unreachable. Make sure the KaraFun app is open and the Remote is connected.' : 'No song playing currently.'}
                                 </div>
                             )}
@@ -230,13 +240,13 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
                         {upcoming.length === 0 ? (
                             <EmptyState icon={<Music size={32} />} title="Queue is empty." hint="Songs your chat adds to the KaraFun party show up here." />
                         ) : upcoming.map((song, i) => (
-                            <div key={song.queueId || i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0 10px', height: d.row + 14, borderBottom: `1px solid ${t.hair}` }}>
-                                <span style={{ width: 20, flex: 'none', fontFamily: MONO, fontSize: 11, color: t.faint, fontVariantNumeric: 'tabular-nums' }}>{String(i + 1).padStart(2, '0')}</span>
+                            <div key={song.queueId || i} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, padding: '6px 16px', borderBottom: '1px solid #232323' }}>
+                                <span style={{ width: 26, flex: 'none', textAlign: 'center', fontFamily: MONO, fontSize: 13, color: t.faint, fontVariantNumeric: 'tabular-nums' }}>{i + 1}</span>
                                 <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, fontWeight: 600, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title}</div>
-                                    <div style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: t.dim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist}</div>
+                                    <div style={{ fontSize: 15, fontWeight: 700, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.title}</div>
+                                    <div style={{ fontSize: 13, color: t.dim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.artist}</div>
                                 </div>
-                                {song.singer && <span style={{ flex: 'none', maxWidth: 170, fontFamily: MONO, fontSize: 11, color: t.dim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>@{song.singer}</span>}
+                                {song.singer && <span style={{ flex: 'none', maxWidth: 170, fontSize: 13, color: t.dim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{song.singer}</span>}
                                 <div style={btnRow}>
                                     <ToolBtn t={t} icon={<ArrowUp size={11} />} disabled={!song.queueId || i === 0} onClick={() => moveInQueue(song.queueId, i, i - 1)} />
                                     <ToolBtn t={t} icon={<ArrowDown size={11} />} disabled={!song.queueId || i === upcoming.length - 1} onClick={() => moveInQueue(song.queueId, i, i + 1)} />

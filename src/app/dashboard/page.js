@@ -8,14 +8,9 @@ import { supabase } from '@/lib/supabase';
 import { mapSettingsRowToFlat, buildSettingsUpdate } from '@/lib/settingsMapping';
 import { computeExpiresAt } from '@/lib/activeMessage';
 
-import { TREATMENTS } from '@/components/dashboard-shell/treatments';
+import { WP } from '@/components/dashboard-shell/treatments';
 import { NAV, ROLE_TABS } from '@/components/dashboard-shell/nav';
-import TitleBar from '@/components/dashboard-shell/TitleBar';
-import MenuBar from '@/components/dashboard-shell/MenuBar';
-import NavTabStrip from '@/components/dashboard-shell/NavTabStrip';
-import NavRail from '@/components/dashboard-shell/NavRail';
-import NavList from '@/components/dashboard-shell/NavList';
-import StatusBar from '@/components/dashboard-shell/StatusBar';
+import AppHeader from '@/components/dashboard-shell/AppHeader';
 import AlertBar from '@/components/dashboard-shell/AlertBar';
 import LoginWindow from '@/components/dashboard-shell/LoginWindow';
 import ReviewWindow from '@/components/dashboard-shell/ReviewWindow';
@@ -25,13 +20,15 @@ import UsersPane from '@/components/dashboard-shell/UsersPane';
 import KaraFunPane from '@/components/dashboard-shell/KaraFunPane';
 import KaraokePane from '@/components/dashboard-shell/KaraokePane';
 import SettingsPane from '@/components/dashboard-shell/SettingsPane';
-import SectionTabs from '@/components/dashboard-shell/SectionTabs';
 import ApiPane from '@/components/dashboard-shell/ApiPane';
 import BroadcastersPane from '@/components/dashboard-shell/BroadcastersPane';
 import ChangelogModal from '@/components/dashboard/ChangelogModal';
+import DeleteAccountModal from '@/components/dashboard-shell/DeleteAccountModal';
+import { usePreviewAllowed, PREVIEW_ROLES } from '@/lib/previewAs';
 import { useChatData } from '@/hooks/useChatData';
 import { useKaraFunData } from '@/hooks/useKaraFunData';
 
+const OVERLAY_WRITES = new Set(['Show Last Message', 'Show Permanently  ∞', 'Hide Overlay', 'Send Test Message', 'Approve All Suggestions']);
 const PANES = { history: HistoryPane, users: UsersPane, karafun: KaraFunPane, karaoke: KaraokePane, settings: SettingsPane, api: ApiPane, broadcasters: BroadcastersPane };
 
 function VerifyingBlock({ t }) {
@@ -48,7 +45,7 @@ function VerifyingBlock({ t }) {
 }
 
 function DashboardContent() {
-    const { user, userData, loginWithTwitch, logout, isMasterAdmin, loading } = useAuth();
+    const { user, userData, loginWithTwitch, logout, isMasterAdmin, loading, slow } = useAuth();
     const router = useRouter();
     const searchParams = useSearchParams();
 
@@ -69,8 +66,10 @@ function DashboardContent() {
     const [userSettings, setUserSettings] = useState({ karafunEnabled: false, karaokeEnabled: false });
     const [privateConfig, setPrivateConfig] = useState({ apiToken: null });
     const [showChangelog, setShowChangelog] = useState(false);
+    // Delete-account dialog opened from the account menu (only offered to people without a Settings tab).
+    const [showOwnDelete, setShowOwnDelete] = useState(false);
     const [suggestionsMuted, setSuggestionsMuted] = useState(false);
-    const [settingsSection, setSettingsSection] = useState('dashboard');
+    const [settingsSection, setSettingsSection] = useState('overlay');
 
     // Last-fetched raw settings row, kept alongside the flattened
     // `userSettings` state purely so updateAppearance below can merge a
@@ -79,27 +78,11 @@ function DashboardContent() {
     // has to be sent on every update.
     const settingsRowRef = useRef(null);
 
-    // A viewer's own legibility preference (like their browser zoom level),
-    // not a broadcaster-wide style choice, so it lives in localStorage rather
-    // than settings/config alongside treatment/nav/density.
-    const [uiScale, setUiScaleState] = useState(100);
+    // The old UI-scale zoom is gone; clear any zoom a previous version left on <html> so it can't stick around.
     useEffect(() => {
-        try {
-            const saved = window.localStorage.getItem('sc-ui-scale');
-            if (saved) {
-                const n = parseInt(saved, 10);
-                if (!Number.isNaN(n)) setUiScaleState(n);
-            }
-        } catch (e) { /* storage unavailable — keep default */ }
+        document.documentElement.style.zoom = '';
+        try { window.localStorage.removeItem('sc-ui-scale'); } catch (e) { /* storage unavailable */ }
     }, []);
-    const setUiScale = (n) => {
-        setUiScaleState(n);
-        try { window.localStorage.setItem('sc-ui-scale', String(n)); } catch (e) { /* ignore */ }
-    };
-    useEffect(() => {
-        document.documentElement.style.zoom = uiScale !== 100 ? `${uiScale}%` : '';
-        return () => { document.documentElement.style.zoom = ''; };
-    }, [uiScale]);
 
     const targetUid = hostParam || user?.id;
     const isModeratorMode = hostParam && hostParam !== user?.id;
@@ -284,25 +267,46 @@ function DashboardContent() {
     // live connection state instead of just "is it configured".
     const karaFun = useKaraFunData({ targetUid: chatEnabled ? targetUid : null, userSettings });
 
+    // "Preview as" (master admin, Beta only, see lib/previewAs.js): redraws the UI as another role. effRole /
+    // effAdmin drive only what is shown; the real role, rights and data hooks are untouched.
+    const previewAllowed = usePreviewAllowed();
+    const [previewAs, setPreviewAs] = useState(null);
+    const [previewDelete, setPreviewDelete] = useState(false);
+    const previewOn = !!(previewAllowed && isMasterAdmin && previewAs);
+    const effRole = previewOn ? PREVIEW_ROLES[previewAs].role : userRole;
+    const effAdmin = isMasterAdmin && !previewOn;
+    const onPreview = (id) => {
+        if (id === 'delete') { setPreviewDelete(true); return; }
+        setPreviewAs(id === 'exit' ? null : id);
+        if (id !== 'exit') setActiveTab('chat');
+    };
+
     const allowed = useMemo(() => {
         // userRole is set to 'broadcaster' optimistically the moment someone reaches
         // their own dashboard, before broadcasterStatus (waiting/approved/denied) is
         // known — without this check, a pending or denied broadcaster would see the
         // full tab strip even though the body correctly shows the gate screen.
         if (!hasVerifiedAccess) return [];
-        const base = ROLE_TABS[userRole] || [];
+        const base = ROLE_TABS[effRole] || [];
         const extra = [];
         // 'karafun' ("KaraFun Mod") also now hosts karaoke request oversight,
         // the staging queue, rotation order, and playback controls (gated
         // separately on karaokeEnabled inside the pane) - open to mod here
         // too, not just broadcaster, since those are real mod actions.
-        if ((userRole === 'broadcaster' || userRole === 'mod' || isMasterAdmin) && userSettings?.karafunEnabled) extra.push('karafun');
+        if ((effRole === 'broadcaster' || effRole === 'mod' || effAdmin) && userSettings?.karafunEnabled) extra.push('karafun');
         // Open to every role (unlike 'karafun', which is broadcaster/mod-only
         // settings) - viewers and singers are exactly who this tab is for.
         if (userSettings?.karaokeEnabled) extra.push('karaoke');
-        if (isMasterAdmin) extra.push('broadcasters');
+        if (effAdmin) extra.push('broadcasters');
         return NAV.map(n => n.id).filter(id => base.includes(id) || extra.includes(id));
-    }, [hasVerifiedAccess, userRole, isMasterAdmin, userSettings?.karafunEnabled, userSettings?.karaokeEnabled]);
+    }, [hasVerifiedAccess, effRole, effAdmin, userSettings?.karafunEnabled, userSettings?.karaokeEnabled]);
+
+    // While previewing a lesser role, anything that would write to the overlay is switched off, so a preview click
+    // can never show a message on stream.
+    const noop = () => { };
+    const chatUi = previewOn && effRole !== 'broadcaster'
+        ? { ...chat, sendToScreen: noop, queueMessage: noop, hideOverlay: noop, approveSuggestion: noop, denySuggestion: noop, removeFromQueue: noop }
+        : chat;
 
     // Cmd/Ctrl+1-9 tab switching
     useEffect(() => {
@@ -316,18 +320,9 @@ function DashboardContent() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [allowed]);
 
-    const treatment = userSettings?.dashboardTreatment || 'carbon';
-    const t = TREATMENTS[treatment] || TREATMENTS.carbon;
-    const navVariant = userSettings?.dashboardNav || 'tabs';
-    const density = userSettings?.dashboardDensity || 'compact';
-    const compact = density === 'compact';
-    const menubar = userSettings?.dashboardMenubar !== false;
-    const statusbar = userSettings?.dashboardStatusbar !== false;
-    const d = {
-        compact, title: 38, menu: menubar ? 29 : 0, tabs: 34, status: statusbar ? 25 : 0,
-        rail: compact ? 46 : 52, list: compact ? 178 : 202, toolbar: compact ? 29 : 34, row: compact ? 28 : 34,
-        pad: compact ? 12 : 16, gap: compact ? 12 : 16, gutter: compact ? 8 : 12, inspector: compact ? 250 : 290,
-    };
+    // One look (WidgetPunk): the four selectable dashboard looks, density, menu bar and status bar are gone.
+    const t = WP;
+    const d = { compact: false, toolbar: 44, row: 34, pad: 16, gap: 14, gutter: 16, inspector: 340 };
 
     const conn = chat.connectionStatus === 'connected' ? 'connected' : chat.connectionStatus === 'connecting' ? 'reconnecting' : 'disconnected';
 
@@ -389,6 +384,8 @@ function DashboardContent() {
     };
 
     const handleMenuSelect = (menu, item) => {
+        // Same rule as chatUi above: no menu entry may put anything on the overlay while previewing a lesser role.
+        if (previewOn && effRole !== 'broadcaster' && OVERLAY_WRITES.has(item)) return;
         switch (item) {
             case 'Copy Overlay URL': return copyToClipboard('overlay');
             case 'Copy Moderator Link': return copyToClipboard('mod');
@@ -406,10 +403,9 @@ function DashboardContent() {
             case 'Clear Log': return chat.clearMessages();
             case 'Approve All Suggestions': return chat.suggestions.forEach(s => chat.approveSuggestion(s));
             case 'Mute Suggestions': return setSuggestionsMuted(m => !m);
-            case 'Compact Density': return updateAppearance('dashboardDensity', 'compact');
-            case 'Comfortable Density': return updateAppearance('dashboardDensity', 'comfortable');
             case 'Full Screen': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
             case 'Changelog': return setShowChangelog(true);
+            case 'Delete Account…': return setShowOwnDelete(true);
             case 'Remote API Reference': return setActiveTab('api');
             // Opened in a new tab rather than navigated to in-place: this
             // dashboard holds a live Twitch chat connection (and any unsaved
@@ -423,14 +419,16 @@ function DashboardContent() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
+            <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center gap-4">
                 <div className="w-12 h-12 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
+                {/* Slow server answer: stay calm and keep waiting - the session is kept, nobody is signed out. */}
+                {slow && <p role="status" className="text-sm text-zinc-400">Reconnecting…</p>}
             </div>
         );
     }
 
     if (!user) {
-        return <LoginWindow t={TREATMENTS.carbon} onLogin={loginWithTwitch} />;
+        return <LoginWindow onLogin={loginWithTwitch} />;
     }
 
     const current = allowed.includes(activeTab) ? activeTab : (allowed[0] || activeTab);
@@ -443,31 +441,34 @@ function DashboardContent() {
     let gate = null;
     if (!hasVerifiedAccess && !isVerifying) {
         if (userRole === 'broadcaster' && !isModeratorMode && broadcasterStatus === 'waiting') {
-            gate = { tone: 'waiting', title: 'Access Pending', status: 'Waiting for approval', body: <>Your application as a broadcaster is currently under review by <strong style={{ color: t.text }}>Sandschi</strong>. You will have access once approved.</> };
+            gate = { tone: 'waiting', title: 'Access pending', status: 'Waiting for approval', body: 'Your application is under review. You get access as soon as it is approved.' };
         } else if (userRole === 'broadcaster' && !isModeratorMode && broadcasterStatus === 'denied') {
-            gate = { tone: 'denied', title: 'Access Denied', status: 'Access restricted', body: 'Your broadcaster access has been restricted. You can still use the dashboard as a viewer if invited by others.' };
+            gate = { tone: 'denied', title: 'Access denied', status: 'Denied', body: 'Your account has no access to the dashboard.' };
         } else if (userRole === 'denied') {
-            gate = { tone: 'denied', title: 'Access Denied', status: 'Access restricted', body: 'Your access to this dashboard has been restricted by the broadcaster.' };
+            gate = { tone: 'denied', title: 'Access denied', status: 'Denied', body: 'Your access to this dashboard has been restricted by the broadcaster.' };
         }
     }
 
     return (
-        <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: t.app, color: t.text, fontFamily: 'var(--font-sans)', overflow: 'hidden' }}>
-            <TitleBar t={t} d={d} conn={conn} channel={chat.channelName || navUser.username || 'Not connected'}
-                role={showChrome ? (isMasterAdmin ? 'Master admin' : (userRole || '')) : ''} isMasterAdmin={isMasterAdmin}
-                onVersionClick={() => setShowChangelog(true)} />
-            {menubar && <MenuBar t={t} d={d} onSelect={handleMenuSelect} restricted={!hasVerifiedAccess} />}
-            {navVariant === 'tabs' && <NavTabStrip t={t} d={d} tab={current} set={setActiveTab} allowed={allowed} />}
+        <div className="wp-app" style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <AppHeader channel={chat.channelName || navUser.username} conn={conn} user={navUser}
+                role={showChrome ? (previewOn ? `Preview: ${PREVIEW_ROLES[previewAs].label}` : isMasterAdmin ? 'Master admin' : (userRole || '')) : ''} isMasterAdmin={isMasterAdmin}
+                tab={current} allowed={allowed} onTab={setActiveTab} restricted={!hasVerifiedAccess}
+                effRole={effRole}
+                previewEnabled={previewAllowed && isMasterAdmin} previewActive={previewOn} onPreview={onPreview}
+                onAir={chat.activeMessage} karafunEnabled={userSettings?.karafunEnabled} partyId={karaFun.partyId} karaFunConnected={karaFun.connected}
+                onAction={(item) => handleMenuSelect('', item === 'About WidgetPunk' ? 'About StreamCast Pro' : item)} suggestionsMuted={suggestionsMuted} />
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-                {navVariant === 'rail' && <NavRail t={t} d={d} tab={current} set={setActiveTab} allowed={allowed} onSignOut={logout} />}
-                {navVariant === 'list' && <NavList t={t} d={d} tab={current} set={setActiveTab} allowed={allowed} role={isMasterAdmin ? 'Master admin' : (userRole || '')} user={navUser} />}
                 <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                    {showChrome && current === 'settings' && (
-                        <div style={{ flex: 'none', display: 'flex', alignItems: 'center', padding: `0 ${d.pad}px`, height: compact ? 34 : 40, borderBottom: `1px solid ${t.hair}` }}>
-                            <SectionTabs t={t} active={settingsSection} onChange={setSettingsSection} />
+                    <AlertBar t={t} d={d} alert="none" />
+                    {previewOn && (
+                        <div className="wp-msg wp-msg-note" role="status" style={{ margin: `${d.gutter}px ${d.gutter}px 0`, display: 'flex', alignItems: 'center', gap: 12 }}>
+                            <span style={{ flex: 1 }}>
+                                <strong>Preview</strong>: you are looking at the dashboard as a {PREVIEW_ROLES[previewAs].label.toLowerCase()} (a role someone can have on a channel). Your real role is unchanged{effRole === 'singer' ? ', and the requests shown are examples.' : '.'} Sending to the overlay and changing roles are switched off while you preview.
+                            </span>
+                            <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={() => setPreviewAs(null)}>Exit preview</button>
                         </div>
                     )}
-                    <AlertBar t={t} d={d} alert="none" />
                     <div style={{ flex: 1, minHeight: 0, display: 'flex', padding: d.gutter }}>
                         {isVerifying ? (
                             <VerifyingBlock t={t} />
@@ -475,14 +476,14 @@ function DashboardContent() {
                             <ReviewWindow t={t} d={d} {...gate} />
                         ) : (
                             <>
-                                <ChatPane t={t} d={d} userRole={userRole} chat={chat} hidden={current !== 'chat'} muted={suggestionsMuted} />
+                                <ChatPane t={t} d={d} userRole={effRole} chat={chatUi} hidden={current !== 'chat'} muted={suggestionsMuted} />
                                 {current !== 'chat' && Body && (
                                     <Body
-                                        t={t} d={d} targetUid={targetUid} userRole={userRole} user={user}
+                                        t={t} d={d} targetUid={targetUid} userRole={effRole} user={user}
                                         userSettings={userSettings} privateConfig={privateConfig} setPrivateConfig={setPrivateConfig}
-                                        isMasterAdmin={isMasterAdmin} isModeratorMode={isModeratorMode}
-                                        uiScale={uiScale} setUiScale={setUiScale}
-                                        activeSection={settingsSection} karaFun={karaFun} chat={chat}
+                                        isMasterAdmin={effAdmin} isModeratorMode={isModeratorMode || (previewOn && effRole === 'mod')}
+                                        activeSection={settingsSection} onSection={setSettingsSection} karaFun={karaFun} chat={chatUi}
+                                        preview={previewOn}
                                     />
                                 )}
                             </>
@@ -490,17 +491,9 @@ function DashboardContent() {
                     </div>
                 </div>
             </div>
-            {statusbar && (
-                <StatusBar
-                    t={t} d={d} tab={current} allowed={allowed} onAir={chat.activeMessage} conn={conn}
-                    role={isMasterAdmin ? 'broadcaster' : (userRole || 'waiting')}
-                    queueDepth={chat.suggestions?.length || 0} partyId={karaFun.partyId}
-                    karafunEnabled={userSettings?.karafunEnabled}
-                    karaFunConnected={karaFun.connected}
-                    blocked={isVerifying || !!gate}
-                />
-            )}
             <ChangelogModal open={showChangelog} onClose={() => setShowChangelog(false)} />
+            {!isMasterAdmin && <DeleteAccountModal t={t} open={showOwnDelete} onClose={() => setShowOwnDelete(false)} />}
+            {previewAllowed && isMasterAdmin && <DeleteAccountModal t={t} open={previewDelete} preview onClose={() => setPreviewDelete(false)} />}
         </div>
     );
 }

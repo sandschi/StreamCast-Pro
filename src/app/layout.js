@@ -2,6 +2,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { pressStart2P } from "@/lib/fonts";
 import "./globals.css";
+import "./widgetpunk.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -14,10 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "StreamCast by Sandschi",
-  description: "Advanced broadcast tools for Streamers",
+  title: "WidgetPunk",
+  description: "Message overlays for Twitch streamers",
   icons: {
-    icon: "/logo.svg",
     apple: "/icon-192.png",
   },
 };

@@ -1,13 +1,16 @@
 'use client';
 
-const PADDING = { md: 'py-12', lg: 'py-20' };
-
+// WidgetPunk empty / info state: icon, title, one hint line. `lg` is the full-pane version with the Punk Kid title
+// (disabled / no party ID / unreachable); `md` is the compact version for small panels, with a plain bold title.
 export default function EmptyState({ icon, title, hint, size = 'md', className = '' }) {
+    const large = size === 'lg';
     return (
-        <div className={`${PADDING[size]} text-center bg-zinc-900/30 border border-dashed border-zinc-800 rounded-3xl ${className}`}>
-            {icon && <div className="flex justify-center text-zinc-700 mb-3">{icon}</div>}
-            <p className="text-zinc-500">{title}</p>
-            {hint && <p className="text-zinc-600 text-xs mt-1">{hint}</p>}
+        <div className={className} style={{ padding: large ? '48px 24px' : '20px 16px', textAlign: 'center', color: '#b0b0aa', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: large ? 12 : 6 }}>
+            {icon && <div style={{ display: 'flex' }}>{icon}</div>}
+            {large
+                ? <p className="font-display" style={{ margin: 0, fontSize: 24, lineHeight: '28px', color: '#f4f4f2' }}>{title}</p>
+                : <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#f4f4f2' }}>{title}</p>}
+            {hint && <p style={{ margin: 0, fontSize: 14, maxWidth: 420 }}>{hint}</p>}
         </div>
     );
 }

@@ -1,16 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { MessageSquare, RefreshCw, XCircle, HandHelping, Zap, Send, ScreenShare, EyeOff, ExternalLink, Link as LinkIcon, ListOrdered, X } from 'lucide-react';
+import { MessageSquare, Clock, Check, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { mapSettingsRowToFlat } from '@/lib/settingsMapping';
 import { useAuth } from '@/context/AuthContext';
-import Pane from './Pane';
-import ToolBtn from './ToolBtn';
 import ResizableWidth from './ResizableWidth';
-import { bevel, lbl, tiny, L, Dot, CONN } from './treatments';
-import EmptyState from '@/components/ui/EmptyState';
-import SuggestionChip from '@/components/ui/SuggestionChip';
+import { MONO } from './treatments';
 import ChatMessageRow from './ChatMessageRow';
 import MessageBubble from '@/components/overlay/MessageBubble';
 
@@ -19,12 +15,20 @@ const DEFAULT_SETTINGS = {
     fontSize: 15, nameSize: 11, textColor: '#ffffff', strokeColor: '#000000', borderRadius: 16, animationStyle: 'slide',
 };
 
-const ACTION_BTN = (t) => ({ display: 'flex', alignItems: 'center', gap: 9, height: 30, padding: '0 9px', appearance: 'none', cursor: 'pointer', border: `1px solid ${t.hair}`, background: 'transparent', color: t.text, fontFamily: 'var(--font-sans)', fontSize: 12.5, textAlign: 'left', width: '100%', ...bevel(t) });
+function PaneHeader({ icon, title, tone, children }) {
+    return (
+        <div className="wp-pane-h">
+            {icon}
+            <h3 style={tone ? { color: tone } : undefined}>{title}</h3>
+            <span style={{ flex: 1 }} />
+            {children}
+        </div>
+    );
+}
 
-// Accepts the return value of useChatData as `chat` — lifted to the dashboard
+// Accepts the return value of useChatData as `chat`: lifted to the dashboard
 // shell so the connection it opens survives tab switches (this pane is kept
-// mounted, just hidden, exactly like the classic Chat.js was) and so the
-// title/status bar chrome can show the same real connection state.
+// mounted, just hidden) and so the header can show the same real connection state.
 export default function ChatPane({ t, d, userRole, chat, hidden = false, muted = false }) {
     const { user, userData } = useAuth();
     const {
@@ -74,98 +78,109 @@ export default function ChatPane({ t, d, userRole, chat, hidden = false, muted =
 
     return (
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: hidden ? 'none' : 'flex', gap: d.gutter }}>
-            <Pane t={t} d={d} icon={<MessageSquare size={13} />} title={`Twitch Chat · #${channelName || '…'}`} flush
-                actions={<>
-                    <span style={{ ...lbl(t), color: t.faint }}>{L(t, `${displayMessages.length} msg`)}</span>
-                    <ToolBtn t={t} icon={<RefreshCw size={12} />} onClick={reconnect}>Reconnect</ToolBtn>
-                </>}>
+            <section className="wp-pane" style={{ flex: 1 }}>
+                <PaneHeader icon={<MessageSquare size={18} strokeWidth={1.8} color="#b0b0aa" />} title={`Twitch Chat · #${channelName || '…'}`}>
+                    <span style={{ fontSize: 12, color: t.faint }}>{userRole === 'viewer' ? 'Suggestion mode' : `${displayMessages.length} msg`}</span>
+                    {userRole !== 'viewer' && <button type="button" className="wp-mini" onClick={reconnect}><span>Reconnect</span></button>}
+                </PaneHeader>
+                {userRole === 'viewer' && (
+                    <div role="status" style={{ flex: 'none', padding: '10px 16px', borderBottom: `1px solid ${t.hair}`, background: 'rgba(255,46,147,.07)', fontSize: 14, color: t.spark }}>
+                        You are here as a viewer. &quot;Suggest&quot; sends the message to the broadcaster, who can approve it.
+                    </div>
+                )}
                 {conn !== 'connected' && (
-                    <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 9, padding: '9px 11px', borderBottom: `1px solid ${CONN[conn].tone}`, background: t.modern ? 'rgba(255,255,255,.03)' : t.inset }}>
-                        <Dot tone={CONN[conn].tone} pulse={conn === 'reconnecting'} />
-                        <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, fontWeight: 600, color: CONN[conn].tone }}>
+                    <div role={conn === 'disconnected' ? 'alert' : 'status'} style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderBottom: `1px solid ${conn === 'disconnected' ? t.danger : t.warning}`, background: conn === 'disconnected' ? 'rgba(255,107,107,.08)' : 'rgba(245,197,66,.08)', fontSize: 14 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: conn === 'disconnected' ? t.danger : t.warning, flex: 'none' }} />
+                        <b style={{ color: conn === 'disconnected' ? t.danger : t.warning }}>
                             {conn === 'reconnecting' ? 'Reconnecting to Twitch chat…' : 'Not connected to Twitch chat.'}
-                        </span>
-                        <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: t.dim }}>
+                        </b>
+                        <span style={{ color: t.dim }}>
                             {conn === 'reconnecting' ? 'Messages sent now may not reach the overlay.' : 'The log below is the last state before the connection dropped.'}
                         </span>
                         <span style={{ flex: 1 }} />
-                        {conn === 'disconnected' && <ToolBtn t={t} icon={<RefreshCw size={12} />} primary onClick={reconnect}>Reconnect</ToolBtn>}
+                        {conn === 'disconnected' && <button type="button" className="wp-mini go" onClick={reconnect}><span>Reconnect</span></button>}
                     </div>
                 )}
                 {userRole !== 'viewer' && !muted && suggestions.length > 0 && (
-                    <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderBottom: `1px solid ${t.edge}`, background: t.glow ? 'rgba(7,252,3,.06)' : t.inset, overflowX: 'auto', overflowY: 'hidden' }}>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 6, paddingRight: 10, borderRight: `1px solid ${t.hair}`, ...tiny(t), color: t.accent, whiteSpace: 'nowrap' }}>
-                            <HandHelping size={12} /> {L(t, 'Suggestions')}
-                        </span>
+                    <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', borderBottom: `1px solid ${t.hair}`, background: 'rgba(255,46,147,.07)', overflowX: 'auto', overflowY: 'hidden' }}>
+                        <span className="wp-badge m">Suggestions</span>
                         {suggestions.map((sug) => (
-                            <SuggestionChip key={sug.id} username={sug.username} avatarUrl={sug.avatarUrl} color={sug.color} text={sug.fragments?.[0]?.content}
-                                onApprove={() => approveSuggestion(sug)} onDeny={() => denySuggestion(sug.id)} />
+                            <span key={sug.id} className="wp-pill" style={{ height: 32, borderColor: t.spark, color: t.text }}>
+                                <span style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{sug.username}: {sug.fragments?.[0]?.content}</span>
+                                <button type="button" className="wp-mini go" style={{ height: 22, padding: '0 6px' }} aria-label="Approve" onClick={() => approveSuggestion(sug)}><span><Check size={14} strokeWidth={2} /></span></button>
+                                <button type="button" className="wp-mini warn" style={{ height: 22, padding: '0 6px' }} aria-label="Deny" onClick={() => denySuggestion(sug.id)}><span><X size={14} strokeWidth={2} /></span></button>
+                            </span>
                         ))}
                     </div>
                 )}
                 <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column' }}>
                     {displayMessages.length === 0 && (
-                        <EmptyState icon={<MessageSquare size={32} />} title="No messages yet." hint="Once someone types in your Twitch chat it appears here." />
+                        <div style={{ flex: 1, display: 'grid', placeItems: 'center', textAlign: 'center', color: t.dim, padding: 24 }}>
+                            <div>
+                                <MessageSquare size={28} strokeWidth={1.8} aria-hidden="true" />
+                                <p className="font-display" style={{ fontSize: 24, color: t.text, margin: '10px 0 4px' }}>No messages yet</p>
+                                <p style={{ margin: 0, fontSize: 14 }}>Once someone types in your Twitch chat it appears here.</p>
+                            </div>
+                        </div>
                     )}
                     {displayMessages.map((msg) => (
-                        <div key={msg.id} style={{ padding: d.compact ? '7px 10px' : '10px 12px', borderBottom: `1px solid ${t.hair}`, minWidth: 0 }}>
-                            <ChatMessageRow t={t} msg={msg} userRole={userRole} onShow={() => sendToScreen(msg)} onShowPermanent={() => sendToScreen(msg, true)} onQueue={() => queueMessage(msg)} />
-                        </div>
+                        <ChatMessageRow key={msg.id} t={t} msg={msg} userRole={userRole} onShow={() => sendToScreen(msg)} onShowPermanent={() => sendToScreen(msg, true)} onQueue={() => queueMessage(msg)} />
                     ))}
                 </div>
-            </Pane>
+            </section>
 
             {showInspector && (
-                <ResizableWidth t={t} storageKey="sc-inspector-w" defaultWidth={d.inspector} minWidth={210} maxWidth={480} style={{ display: 'flex', flexDirection: 'column', gap: d.gutter, minHeight: 0 }}>
-                    <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', background: t.pane, border: `1px solid ${activeMessage ? t.edge : t.hair}`, ...bevel(t) }}>
-                        <div style={{ height: d.toolbar, display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px', borderBottom: `1px solid ${t.hair}`, background: t.inset }}>
-                            <span style={{ ...lbl(t), color: activeMessage ? t.accent : t.dim }}>{L(t, activeMessage ? '● On stream' : '○ Overlay idle')}</span>
-                            <span style={{ flex: 1 }} />
-                            {activeMessage && <ToolBtn t={t} icon={<XCircle size={12} />} onClick={hideOverlay}>Hide</ToolBtn>}
+                <ResizableWidth t={t} storageKey="sc-inspector-w" defaultWidth={340} minWidth={260} maxWidth={480} style={{ display: 'flex', flexDirection: 'column', gap: d.gutter, minHeight: 0 }}>
+                    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: d.gutter }}>
+                    <section className="wp-pane" style={{ flex: 'none' }}>
+                        <PaneHeader icon={<span style={{ width: 8, height: 8, borderRadius: '50%', background: activeMessage ? t.accent : t.faint, boxShadow: activeMessage ? `0 0 8px ${t.accent}` : 'none' }} />}
+                            title={activeMessage ? 'On stream' : 'Overlay idle'} tone={activeMessage ? t.accent : t.dim}>
+                            {activeMessage && <button type="button" className="wp-mini warn" onClick={hideOverlay}><span>Hide</span></button>}
+                        </PaneHeader>
+                        <div className="wp-pane-b">
+                            <div className="wp-stage">
+                                {activeMessage
+                                    ? <MessageBubble message={activeMessage} settings={overlaySettings} />
+                                    : <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: t.faint, fontSize: 13, textAlign: 'center' }}>
+                                        <span>Nothing on stream.<br />Send a message to preview it.</span>
+                                    </div>}
+                            </div>
                         </div>
-                        <div style={{ position: 'relative', minHeight: 118, padding: 12, backgroundColor: t.app, backgroundImage: 'radial-gradient(rgba(255,255,255,.10) 1px,transparent 1px)', backgroundSize: '14px 14px', overflow: 'hidden' }}>
-                            {activeMessage
-                                ? <MessageBubble message={activeMessage} settings={overlaySettings} />
-                                : <div style={{ display: 'grid', placeItems: 'center', minHeight: 94 }}>
-                                    <span style={{ ...lbl(t), color: t.faint, textAlign: 'center', lineHeight: 1.7 }}>{L(t, 'Nothing on stream')}<br />{L(t, 'Send a message to preview it')}</span>
-                                </div>}
-                        </div>
-                    </div>
-                    {queuedMessages.length > 0 && (
-                        <Pane t={t} d={d} icon={<ListOrdered size={13} />} title={`Queue · ${queuedMessages.length}`}>
+                    </section>
+                    <section className="wp-pane" style={{ flex: 'none' }}>
+                        <PaneHeader icon={<Clock size={18} strokeWidth={1.8} color="#b0b0aa" />} title={`Queue · ${queuedMessages.length}`} />
+                        <div className="wp-pane-b" style={{ gap: 8, padding: '10px 16px' }}>
+                            {queuedMessages.length === 0 && <span style={{ color: t.faint, fontSize: 14 }}>Empty</span>}
                             {queuedMessages.map((qm, i) => (
-                                <div key={qm.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: i < queuedMessages.length - 1 ? `1px solid ${t.hair}` : 'none' }}>
-                                    <span style={{ ...tiny(t), color: t.faint, flex: 'none', width: 14, textAlign: 'right' }}>{i + 1}</span>
-                                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12.5, fontWeight: 700, color: qm.color || t.text, flex: 'none' }}>{qm.username}</span>
-                                    <span style={{ fontFamily: 'var(--font-sans)', fontSize: 12, color: t.dim, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                        {qm.fragments?.find(f => f.type === 'text')?.content || ''}
+                                <div key={qm.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+                                    <span style={{ width: 16, textAlign: 'center', color: t.faint, fontSize: 13, flex: 'none', fontFamily: MONO }}>{i + 1}</span>
+                                    <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        <b style={{ color: qm.color || t.text }}>{qm.username}</b> · {qm.fragments?.find((f) => f.type === 'text')?.content || ''}
                                     </span>
-                                    <button onClick={() => removeFromQueue(qm.id)} title="Remove from queue" style={{ display: 'grid', placeItems: 'center', width: 18, height: 18, flex: 'none', appearance: 'none', cursor: 'pointer', border: 'none', background: 'transparent', color: t.faint }}>
-                                        <X size={12} />
+                                    <button type="button" onClick={() => removeFromQueue(qm.id)} title="Remove from queue" aria-label="Remove from queue" style={{ display: 'grid', placeItems: 'center', width: 24, height: 24, flex: 'none', border: 0, background: 'transparent', color: t.faint, cursor: 'pointer' }}>
+                                        <X size={16} strokeWidth={1.8} />
                                     </button>
                                 </div>
                             ))}
-                        </Pane>
+                        </div>
+                    </section>
+                    {userRole === 'broadcaster' && (
+                    <section className="wp-pane" style={{ flex: 'none' }}>
+                        <PaneHeader title="Quick actions" />
+                        <div className="wp-pane-b" style={{ gap: 10 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={sendTestMessage}>Send test message</button>
+                                {activeMessage && activeMessage.duration !== -1 && (
+                                    <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={() => sendToScreen(activeMessage, true)}>Show permanently ∞</button>
+                                )}
+                                <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={hideOverlay}>Hide overlay</button>
+                                <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={() => copy(`${origin}/overlay/${effectiveUid}`)}>Copy overlay URL</button>
+                                <button type="button" className="wp-btn-ghost wp-btn-sm" onClick={() => copy(`${origin}/dashboard?host=${effectiveUid}`)}>Copy dashboard link</button>
+                            </div>
+                        </div>
+                    </section>
                     )}
-                    <Pane t={t} d={d} icon={<Zap size={13} />} title="Quick Actions">
-                        <button onClick={sendTestMessage} style={ACTION_BTN(t)}>
-                            <Send size={14} /><span style={{ flex: 1 }}>Send Test Message</span>
-                        </button>
-                        {activeMessage && activeMessage.duration !== -1 && (
-                            <button onClick={() => sendToScreen(activeMessage, true)} style={ACTION_BTN(t)}>
-                                <ScreenShare size={14} /><span style={{ flex: 1 }}>Show Permanently  ∞</span>
-                            </button>
-                        )}
-                        <button onClick={hideOverlay} style={ACTION_BTN(t)}>
-                            <EyeOff size={14} /><span style={{ flex: 1 }}>Hide Overlay</span>
-                        </button>
-                        <button onClick={() => copy(`${origin}/overlay/${effectiveUid}`)} style={ACTION_BTN(t)}>
-                            <ExternalLink size={14} /><span style={{ flex: 1 }}>Copy Overlay URL</span>
-                        </button>
-                        <button onClick={() => copy(`${origin}/dashboard?host=${effectiveUid}`)} style={ACTION_BTN(t)}>
-                            <LinkIcon size={14} /><span style={{ flex: 1 }}>Copy Dashboard Link</span>
-                        </button>
-                    </Pane>
+                    </div>
                 </ResizableWidth>
             )}
         </div>

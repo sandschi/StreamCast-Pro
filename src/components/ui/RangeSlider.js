@@ -1,7 +1,5 @@
 'use client';
 
-import { tiny } from '@/components/dashboard-shell/treatments';
-
 // Optional `t` (treatment object) switches the label/value/hint text to the
 // dashboard-shell's treatment-aware styling. The slider track/thumb itself
 // stays the native accent-primary-600 either way — every treatment already
@@ -11,19 +9,19 @@ export default function RangeSlider({ label, value = 0, displayValue, min = 0, m
         return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {label && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', ...tiny(t), color: t.faint }}>
+                    <div className="wp-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span>{label}</span>
-                        <span style={{ color: valueTone === 'accent' ? t.accent : t.faint }}>{displayValue !== undefined ? displayValue : value}{unit}</span>
+                        <span style={{ color: valueTone === 'accent' ? t.accent : t.dim }}>{displayValue !== undefined ? displayValue : value}{unit}</span>
                     </div>
                 )}
                 <input
                     type="range" min={min} max={max} step={step} value={value}
                     onChange={(e) => onChange && onChange(parseFloat(e.target.value))}
                     onMouseUp={onMouseUp}
-                    className="w-full h-1.5 rounded-lg appearance-none cursor-pointer accent-primary-600"
-                    style={{ background: t.hair }}
+                    className="wp-range"
+                    style={{ '--fill': `${max > min ? ((value - min) / (max - min)) * 100 : 0}%` }}
                 />
-                {hint && <p style={{ fontFamily: 'var(--font-sans)', fontSize: 11.5, color: t.faint, fontStyle: 'italic', margin: 0 }}>{hint}</p>}
+                {hint && <p className="wp-hint" style={{ margin: 0 }}>{hint}</p>}
             </div>
         );
     }
