@@ -58,7 +58,7 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
         ? Object.fromEntries(Object.entries(realKaraFun).map(([k, v]) => [k, typeof v === 'function' ? noop : v]))
         : realKaraFun;
     const {
-        queueData, connected, tempPartyId, setTempPartyId, isSavingId, partyId,
+        queueData, connected, linkState, reconnecting, requestReconnect, tempPartyId, setTempPartyId, isSavingId, partyId,
         handleSavePartyId, handleToggleSetting, handleShowNowPlaying, handleHideNowPlaying,
         removeFromQueue, moveInQueue, playSong, skipSong,
     } = karaFun;
@@ -198,6 +198,13 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
     }
 
     const upcoming = queueData?.upcoming || [];
+    // The relay gave up contacting KaraFun after a few failed attempts and only tries again on this button.
+    const paused = linkState === 'gave_up';
+    const reconnectButton = (
+        <button type="button" className="wp-btn sp" onClick={requestReconnect} disabled={reconnecting}>
+            {reconnecting ? 'Reconnecting…' : 'Reconnect KaraFun'}
+        </button>
+    );
 
     return (
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: d.gutter }}>
@@ -205,6 +212,12 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
                 actions={partyId ? <span style={{ fontSize: 12, color: t.faint }}>{(queueData?.upcoming || []).length} song{(queueData?.upcoming || []).length === 1 ? '' : 's'}</span> : null}>
                 {!partyId ? (
                     <EmptyState size="lg" icon={<Music size={26} strokeWidth={1.8} />} title="No Party ID set" hint="Save your KaraFun Party ID in the panel on the right to start tracking the queue." />
+                ) : paused && !queueData?.currentSong && upcoming.length === 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingBottom: 40 }}>
+                        <EmptyState size="lg" icon={<Music size={26} strokeWidth={1.8} />} title="KaraFun is paused"
+                            hint="The party could not be reached after a few attempts, so WidgetPunk stopped asking KaraFun. Open the KaraFun app and connect the Remote, then reconnect." />
+                        {reconnectButton}
+                    </div>
                 ) : !connected && !queueData?.currentSong && upcoming.length === 0 ? (
                     <EmptyState size="lg" icon={<Music size={26} strokeWidth={1.8} />} title="Party unreachable" hint="Make sure the KaraFun app is open and the Remote is connected." />
                 ) : (
@@ -212,6 +225,13 @@ export default function KaraFunPane({ t, d, targetUid, user, userRole, userSetti
                     // gap would otherwise land between every row (on top of each row's
                     // own divider below it), pushing each row's content down unevenly.
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        {paused && (
+                            <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderBottom: `1px solid ${t.warning}`, background: 'rgba(245,197,66,.08)', fontSize: 14 }}>
+                                <b style={{ color: t.warning }}>KaraFun is paused.</b>
+                                <span style={{ flex: 1, color: t.dim }}>The relay stopped asking KaraFun after a few failed attempts. What you see may be out of date.</span>
+                                <button type="button" className="wp-mini go" onClick={requestReconnect} disabled={reconnecting}><span>{reconnecting ? 'Reconnecting…' : 'Reconnect KaraFun'}</span></button>
+                            </div>
+                        )}
                         <div style={{ padding: '18px 16px', borderBottom: `1px solid ${t.hair}`, background: 'linear-gradient(90deg, rgba(7,252,3,.08), transparent)' }}>
                             <span className="wp-badge g">Now playing</span>
                             {queueData?.currentSong ? (

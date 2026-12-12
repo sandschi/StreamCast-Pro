@@ -457,6 +457,7 @@ function DashboardContent() {
                 effRole={effRole}
                 previewEnabled={previewAllowed && isMasterAdmin} previewActive={previewOn} onPreview={onPreview}
                 onAir={chat.activeMessage} karafunEnabled={userSettings?.karafunEnabled} partyId={karaFun.partyId} karaFunConnected={karaFun.connected}
+                karaFunLinkState={karaFun.linkState} karaFunReconnecting={karaFun.reconnecting} onKaraFunReconnect={previewOn ? undefined : karaFun.requestReconnect}
                 onAction={(item) => handleMenuSelect('', item === 'About WidgetPunk' ? 'About StreamCast Pro' : item)} suggestionsMuted={suggestionsMuted} />
             <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
                 <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>

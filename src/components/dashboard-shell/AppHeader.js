@@ -31,10 +31,14 @@ function Pill({ tone, children }) {
     return <span className={`wp-pill ${tone}`}>{children}</span>;
 }
 
-function karaFunPill(enabled, partyId, connected) {
+// linkState is the relay's own state (karafun_state.link_state). 'gave_up' means it stopped contacting KaraFun
+// after a few failed attempts and waits for a click on "Reconnect KaraFun" (shown next to the pill).
+function karaFunPill(enabled, partyId, connected, linkState) {
     if (!enabled) return { tone: '', label: 'KaraFun off' };
     if (!partyId) return { tone: 'y', label: 'KaraFun: no party ID' };
+    if (linkState === 'gave_up') return { tone: 'y', label: 'KaraFun paused', paused: true };
     if (connected) return { tone: 'g', label: 'KaraFun live' };
+    if (linkState === 'connecting') return { tone: 'y', label: 'KaraFun connecting…' };
     return { tone: 'r', label: 'KaraFun unreachable' };
 }
 
@@ -60,7 +64,8 @@ function useClickAway(ref, onAway, active) {
 
 export default function AppHeader({
     channel, conn, role, isMasterAdmin, tab, allowed, onTab, user, restricted = false,
-    onAir, karafunEnabled, partyId, karaFunConnected, onAction, suggestionsMuted = false,
+    onAir, karafunEnabled, partyId, karaFunConnected, karaFunLinkState = null, karaFunReconnecting = false, onKaraFunReconnect,
+    onAction, suggestionsMuted = false,
     effRole, previewEnabled = false, previewActive = false, onPreview,
 }) {
     const serviceStatus = useServiceStatus();
@@ -88,7 +93,7 @@ export default function AppHeader({
 
     const tw = { g: 'g', y: 'y', r: 'r' }[conn === 'connected' ? 'g' : conn === 'reconnecting' ? 'y' : 'r'];
     const twLabel = conn === 'connected' ? 'Twitch connected' : conn === 'reconnecting' ? 'Twitch reconnecting…' : 'Twitch disconnected';
-    const kf = karaFunPill(karafunEnabled, partyId, karaFunConnected);
+    const kf = karaFunPill(karafunEnabled, partyId, karaFunConnected, karaFunLinkState);
     const groups = restricted ? RESTRICTED_GROUPS : ACCOUNT_GROUPS;
     const roleLabel = role || '';
 
@@ -110,6 +115,12 @@ export default function AppHeader({
                         {(effRole ? effRole === 'broadcaster' : role !== 'viewer') && (
                             <>
                                 <Pill tone={kf.tone}>{kf.label}</Pill>
+                                {kf.paused && onKaraFunReconnect && (
+                                    <button type="button" className="wp-mini go" onClick={onKaraFunReconnect} disabled={karaFunReconnecting}
+                                        title="The relay stopped contacting KaraFun because the party was not reachable. Start your KaraFun party, then reconnect.">
+                                        <span>{karaFunReconnecting ? 'Reconnecting…' : 'Reconnect KaraFun'}</span>
+                                    </button>
+                                )}
                                 <Pill tone={onAir ? 'm' : ''}>{onAir ? 'Overlay visible' : 'Overlay hidden'}</Pill>
                             </>
                         )}

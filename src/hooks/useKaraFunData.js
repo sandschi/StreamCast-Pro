@@ -31,6 +31,13 @@ export function useKaraFunData({ targetUid, userSettings }) {
     // karafunConnection.js's `connected` field) - not this hook's own
     // connection, since it no longer has one.
     const [connected, setConnected] = useState(false);
+    // What the relay is doing for this party (karafun_state.link_state):
+    // 'idle' | 'connecting' | 'live' | 'gave_up'. null = unknown (no row yet,
+    // or an older relay that doesn't write it) - callers must treat that as
+    // "no extra information", not as paused.
+    const [linkState, setLinkState] = useState(null);
+    // True from clicking "Reconnect" until the relay reports a new state.
+    const [reconnecting, setReconnecting] = useState(false);
     const [tempPartyId, setTempPartyId] = useState(userSettings?.karafunPartyId || '');
     const [isSavingId, setIsSavingId] = useState(false);
 
@@ -102,6 +109,7 @@ export function useKaraFunData({ targetUid, userSettings }) {
         if (!targetUid || !userSettings?.karafunEnabled || !supabase) {
             setQueueData(null);
             setConnected(false);
+            setLinkState(null);
             return;
         }
 
@@ -109,9 +117,13 @@ export function useKaraFunData({ targetUid, userSettings }) {
             if (row) {
                 setQueueData({ upcoming: row.upcoming || [], currentSong: row.current_song || null, playState: row.play_state, activeSingerUid: row.active_singer_id || null });
                 setConnected(!!row.connected);
+                setLinkState(row.link_state || null);
+                // Any state other than the one we clicked in means the relay reacted.
+                if (row.link_state && row.link_state !== 'gave_up') setReconnecting(false);
             } else {
                 setQueueData(null);
                 setConnected(false);
+                setLinkState(null);
             }
         };
 
@@ -169,8 +181,17 @@ export function useKaraFunData({ targetUid, userSettings }) {
     const playSong = () => sendCommand('playSong');
     const skipSong = () => sendCommand('skipSong');
 
+    // "Reconnect KaraFun" after the relay gave up. The relay answers within a
+    // few seconds by moving link_state to 'connecting'; the timeout only
+    // re-enables the button if nothing happened (e.g. no relay running).
+    const requestReconnect = async () => {
+        setReconnecting(true);
+        await sendCommand('reconnect');
+        setTimeout(() => setReconnecting(false), 10000);
+    };
+
     return {
-        queueData, connected, tempPartyId, setTempPartyId, isSavingId, partyId,
+        queueData, connected, linkState, reconnecting, requestReconnect, tempPartyId, setTempPartyId, isSavingId, partyId,
         handleSavePartyId, handleToggleSetting, handleShowNowPlaying, handleHideNowPlaying,
         addToQueue, moveInQueue, removeFromQueue, adjustPitch, adjustTempo,
         setVolume, setBackingVocalsVolume, setLeadVocalVolume, playSong, skipSong,
