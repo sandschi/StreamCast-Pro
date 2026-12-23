@@ -17,6 +17,7 @@ services:
     container_name: supabase-studio
     image: supabase/studio:2026.09.07-sha-7996410
     restart: unless-stopped
+    init: true
     healthcheck:
       test:
         [
@@ -67,6 +68,7 @@ services:
     container_name: supabase-envoy
     image: envoyproxy/envoy:v1.39.1
     restart: unless-stopped
+    init: true
     networks:
       default:
         aliases:
@@ -235,6 +237,7 @@ services:
     container_name: supabase-meta
     image: supabase/postgres-meta:v0.99.0
     restart: unless-stopped
+    init: true
     depends_on:
       db:
         condition: service_healthy
